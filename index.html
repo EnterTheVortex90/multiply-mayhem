@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#17102e">
-  <meta name="description" content="Multiply Mayhem — a rock-band times tables game. Customise your star, play 60-second gigs, earn coins and master your tables.">
+  <meta name="theme-color" content="#0b0d10">
+  <meta name="description" content="Multiply Mayhem — a studio-grade times tables fluency app. Timed sessions, arena races, adaptive practice, stats and performer gear.">
   <title>Multiply Mayhem</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
@@ -17,24 +17,15 @@
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <div class="backdrop" aria-hidden="true">
-    <div class="beam beam-a"></div>
-    <div class="beam beam-b"></div>
-    <div class="beam beam-c"></div>
-    <div class="dots"></div>
-  </div>
-
+  <div class="backdrop" aria-hidden="true"></div>
   <div id="app" class="app">
     <header class="topbar">
-      <div class="brand">
-        <img class="brand-icon" src="icons/icon-192.png" alt="" width="40" height="40">
-        <div>
-          <p class="brand-name">Multiply <span>Mayhem</span></p>
-          <p class="brand-tag">Times tables, turned up loud</p>
-        </div>
-      </div>
+      <button class="brand" type="button" data-nav="home" aria-label="Multiply Mayhem home">
+        <span class="brand-mark" aria-hidden="true"><span>M</span><i>×</i></span>
+        <span class="brand-text"><strong>Multiply Mayhem</strong><small>Fluency studio</small></span>
+      </button>
       <div class="topbar-actions">
-        <p class="coin-pill" aria-label="Coins"><span class="coin-dot" aria-hidden="true">★</span><span id="coinCount">0</span></p>
+        <p class="coin-pill" aria-label="Coins"><span aria-hidden="true">◉</span><span id="coinCount">0</span></p>
         <button id="soundToggle" class="icon-btn" type="button" aria-pressed="true" aria-label="Sound on. Tap to mute.">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor"/><path class="sound-waves" d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
         </button>
@@ -42,7 +33,7 @@
     </header>
 
     <div id="updateBanner" class="update-banner" hidden>
-      <p>A new version of Multiply Mayhem is ready.</p>
+      <p><strong>Update ready.</strong> Reload to use the latest version.</p>
       <button id="updateReload" type="button">Reload</button>
     </div>
 
@@ -50,31 +41,26 @@
 
     <nav id="tabbar" class="tabbar" aria-label="Main">
       <button type="button" data-nav="home" class="tab is-active">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.7 5.6 6.1.8-4.5 4.3 1.1 6.1L12 16.9 6.6 19.8l1.1-6.1L3.2 9.4l6.1-.8z" fill="currentColor"/></svg>
-        <span>Stage</span>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11.5 12 4l8 7.5V20a1 1 0 0 1-1 1h-5v-6h-4v6H5a1 1 0 0 1-1-1z" fill="currentColor"/></svg><span>Home</span>
       </button>
-      <button type="button" data-nav="wardrobe" class="tab">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4a3 3 0 0 0 6 0l5 3-2 4-2-1v10H8V10L6 11 4 7z" fill="currentColor"/></svg>
-        <span>Wardrobe</span>
+      <button type="button" data-nav="play" class="tab">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l13-7.5z" fill="currentColor"/></svg><span>Play</span>
       </button>
-      <button type="button" data-nav="practice" class="tab">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zm3 4v3h3V8zm5 0v3h3V8zM8 13v3h3v-3zm5 0v3h3v-3z" fill="currentColor"/></svg>
-        <span>Practice</span>
+      <button type="button" data-nav="studio" class="tab">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9h-5a4 4 0 1 1-4-4zM12 7a2 2 0 1 1 0 4 2 2 0 0 1 0-4z" fill="currentColor"/></svg><span>Studio</span>
       </button>
-      <button type="button" data-nav="progress" class="tab">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10h4v10zm6 0V4h4v16zm6 0v-7h4v7z" fill="currentColor"/></svg>
-        <span>Progress</span>
+      <button type="button" data-nav="stats" class="tab">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V11h3.5v9zm6.25 0V4h3.5v16zm6.25 0v-6H20v6z" fill="currentColor"/></svg><span>Stats</span>
       </button>
-      <button type="button" data-nav="more" class="tab">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="2.2" fill="currentColor"/><circle cx="12" cy="12" r="2.2" fill="currentColor"/><circle cx="19" cy="12" r="2.2" fill="currentColor"/></svg>
-        <span>More</span>
+      <button type="button" data-nav="settings" class="tab">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.3 3h3.4l.7 3.2 2.9-1.5 2.4 2.4-1.5 2.9L21.4 11v3.4l-3.2.7 1.5 2.9-2.4 2.4-2.9-1.5-.7 3.2h-3.4l-.7-3.2-2.9 1.5-2.4-2.4 1.5-2.9L2.6 14.4V11l3.2-.7L4.3 7.4l2.4-2.4 2.9 1.5zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z" fill="currentColor" transform="scale(.92) translate(1 1)"/></svg><span>Settings</span>
       </button>
     </nav>
   </div>
 
+  <div id="modalRoot"></div>
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
   <p id="srStatus" class="sr-only" aria-live="polite"></p>
-
   <script src="app.js"></script>
 </body>
 </html>

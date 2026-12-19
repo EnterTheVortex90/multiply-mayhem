@@ -2,7 +2,7 @@
    Versioned cache: bump CACHE_VERSION on every release so old files are
    cleaned up. Navigations are network-first so users are never trapped on
    an old version; static assets are cache-first for instant offline play. */
-const CACHE_VERSION = "mm-v1";
+const CACHE_VERSION = "mm-v3";
 const CORE_ASSETS = [
   ".",
   "index.html",
@@ -46,8 +46,10 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(
       fetch(request)
         .then((response) => {
-          const copy = response.clone();
-          caches.open(CACHE_VERSION).then((cache) => cache.put("index.html", copy));
+          if (response && response.ok) {
+            const copy = response.clone();
+            caches.open(CACHE_VERSION).then((cache) => cache.put("index.html", copy));
+          }
           return response;
         })
         .catch(() =>

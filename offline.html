@@ -1,24 +1,25 @@
 <!DOCTYPE html>
 <html lang="en-GB">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#17102e">
-  <title>Multiply Mayhem — offline</title>
-  <style>
-    body { margin:0; min-height:100dvh; display:grid; place-items:center; text-align:center;
-      background:#17102e; color:#fff8ec; font-family:ui-rounded,"Trebuchet MS",system-ui,sans-serif; padding:24px; }
-    h1 { font-size:1.8rem; margin:0 0 10px; }
-    p { color:#cfc4f2; font-weight:700; line-height:1.5; max-width:340px; }
-    a { display:inline-block; margin-top:16px; background:#ffd23f; color:#4a3500; font-weight:900;
-      text-decoration:none; padding:14px 26px; border-radius:999px; }
-  </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0d10">
+<title>Multiply Mayhem — Offline</title>
+<style>
+  body{margin:0;min-height:100dvh;display:grid;place-items:center;background:#0b0d10;color:#f2f4f1;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding:24px;box-sizing:border-box}
+  main{max-width:420px;text-align:center}
+  .mark{display:grid;place-items:center;width:72px;height:72px;margin:0 auto 20px;border-radius:18px;background:#151a20;border:1px solid #394554;font-size:38px;font-weight:900}
+  .mark i{color:#c8f542;font-style:normal;font-size:24px;margin-left:-8px}
+  h1{letter-spacing:-.04em;margin:0 0 10px} p{color:#a7b0ba;line-height:1.55}
+  button{min-height:48px;padding:12px 22px;border:0;border-radius:10px;background:#c8f542;color:#172006;font-weight:850;font-size:16px}
+</style>
 </head>
 <body>
-  <main>
-    <h1>The stage lights are out</h1>
-    <p>Multiply Mayhem couldn't load just now. Check your connection, then try again — after the first successful visit it plays offline.</p>
-    <a href=".">Try again</a>
-  </main>
+<main>
+  <div class="mark">M<i>×</i></div>
+  <h1>You're offline</h1>
+  <p>Multiply Mayhem needs one successful online visit before offline play is ready. Reconnect, open the game once, then it will work without a connection.</p>
+  <button type="button" onclick="location.reload()">Try again</button>
+</main>
 </body>
 </html>

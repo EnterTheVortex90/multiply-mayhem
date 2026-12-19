@@ -1,17 +1,28 @@
 # Multiply Mayhem
 
-An original rock-band times-tables game for kids who love maths. Customise a
-rock-star avatar, play five 60-second gigs (Garage Warm-Up to Encore Mix) or
-rehearse in the untimed Practice Room, earn coins, buy outfits, guitars and
-accessories, and watch per-table mastery grow. Questions mix multiplication,
-missing numbers and division, and facts that are missed or answered slowly
-come back more often.
+An original, studio-grade times-tables fluency app for ages 11–13. Build a
+performer identity, race rivals in the Arena, train in timed Studio Sessions,
+diagnose weak facts with a Soundcheck, take on the three-round Festival, or
+drill untimed in Garage Practice. Questions mix multiplication, division and
+missing numbers across the 2–12 tables and adapt toward facts that are missed
+or answered slowly. Coins buy outfits, guitars and extras in the Studio;
+rank, achievements, daily goal, per-table mastery and a fact heatmap track
+progress.
 
 It is a Progressive Web App (PWA): one static website that installs to the
 home screen on Android and iOS, plays full screen, and works offline after
 the first visit. No accounts, no adverts, no tracking, no external
 dependencies — progress is stored only on the device (localStorage), with
-export/import backup in the app's **More** tab.
+export/import backup in **Settings**. Existing v1 progress (coins, avatar,
+stage name, owned gear, mastery, best scores) migrates automatically.
+
+## Modes
+
+- **Arena** — 60-second race against three AI rivals with live standings.
+- **Studio Session** — 60-second timed fluency run, score from speed + accuracy.
+- **Soundcheck** — 20-question diagnostic across every table.
+- **Festival** — three escalating 30-second rounds.
+- **Garage Practice** — untimed, selectable tables or weakest-fact focus.
 
 ## Run it locally
 
@@ -26,64 +37,51 @@ Opening `index.html` directly from disk (`file://`) shows the game, but
 service workers and install prompts require `http://localhost` or HTTPS, so
 use a local server for a faithful test.
 
-## Host it free (needs the owner's approval first)
+## Hosting
 
-The game is plain static files with relative paths, so it works from a
-domain root **or** a project subpath. Free options:
+Plain static files with relative paths, so it works from a domain root **or**
+a GitHub Pages project subpath. Live version:
+<https://enterthevortex90.github.io/multiply-mayhem/> (repo
+`EnterTheVortex90/multiply-mayhem`, Pages from `main` / root).
 
-- **GitHub Pages** (recommended): create a repository, push these files,
-  then in the repo go to **Settings → Pages → Deploy from a branch** and
-  pick the branch/root. The game appears at
-  `https://<username>.github.io/<repo>/`. HTTPS is included, which PWAs
-  require.
-- **Netlify / Cloudflare Pages / Vercel** free tiers: drag-and-drop or
-  connect the folder; all serve HTTPS.
-
-When releasing an update, bump `CACHE_VERSION` in `sw.js` (e.g. `mm-v2`).
-Visitors get an in-app "new version ready — Reload" banner, and page loads
-are network-first, so nobody is trapped on an old version.
+When releasing an update, bump `CACHE_VERSION` in `sw.js`. Visitors get an
+in-app "Update ready — Reload" banner, and page loads are network-first, so
+nobody is trapped on an old version.
 
 ## Install on a phone
 
-**Android (Chrome):** open the hosted link, tap **Install Multiply Mayhem**
-in the game (or Chrome menu → **Install app** / **Add to Home screen**).
-It installs like a normal app and works offline.
+**Android (Chrome):** open the hosted link, tap **Install app** in Settings
+(or Chrome menu → **Install app** / **Add to Home screen**).
 
 **iPhone / iPad (Safari):** open the hosted link in Safari, tap **Share**,
-choose **Add to Home Screen**, then **Add**. Open it from the new icon for
-full-screen, offline play. (Apple does not allow websites to show an
-automatic install prompt, so this manual step is required.)
+choose **Add to Home Screen**, then **Add**. Apple does not allow websites
+to show an automatic install prompt, so this manual step is required.
 
 ## Honest limits
 
-- **Not in the App Store / Play Store.** It installs from the browser
-  instead. That keeps it free, but there is no store listing, ratings, or
-  automatic store updates.
-- **Progress is per device and browser.** Coins, wardrobe, stars and
-  mastery live in that browser's localStorage. Use **More → Export backup**
+- **Not in the App Store / Play Store.** It installs from the browser,
+  which keeps it free, but there is no store listing or store updates.
+- **Progress is per device and browser.** Use **Settings → Export backup**
   to move progress to another phone; import it there.
 - **iOS can evict website storage** if the installed app is unused for a
-  long time or the device is very low on storage. Installing to the Home
-  Screen and playing regularly makes this unlikely; the export backup is
-  the safety net.
-- **Sound** uses Web Audio beeps generated in code (no audio files) and can
-  be muted with the speaker button or in **More**.
-- One player profile per browser. Siblings sharing a device would share
-  the avatar and progress unless they use separate browsers/devices or swap
-  backup files.
+  long time. Installing to the Home Screen and the export backup mitigate it.
+- **Arena rivals are AI**, not online multiplayer — no accounts or servers.
+- Sound is generated with Web Audio (no audio files) and can be muted;
+  haptics use `navigator.vibrate` where supported.
+- One player profile per browser.
 
 ## Files
 
 | File | Purpose |
 | --- | --- |
 | `index.html` | App shell |
-| `styles.css` | All styling (portrait-first, responsive, reduced-motion aware) |
-| `app.js` | Game logic, avatar SVG, shop, adaptive questions, sounds, install handling |
+| `styles.css` | Mature studio design system, portrait-first, reduced-motion aware |
+| `app.js` | App screens, modes, adaptive engine, avatar SVG, stats, install handling |
 | `manifest.webmanifest` | PWA manifest (relative `start_url`/`scope`, maskable icon) |
-| `sw.js` | Service worker: versioned offline cache, network-first pages |
+| `sw.js` | Service worker: versioned offline cache (`mm-v2`), network-first pages |
 | `offline.html` | Fallback page if the very first load has no connection |
 | `icons/` | Original generated PNG icons (192, 512, maskable 512, Apple 180, favicons) |
-| `proof/` | Verification screenshots (not needed to run the game) |
+| `proof/`, `proof-v2/` | Verification screenshots (not needed to run the game) |
 
-Everything is original: code-drawn SVG avatar, programmatically generated
-icon artwork, system fonts, no copied branding, names or assets.
+Everything is original: code-drawn SVG performer, programmatically generated
+icon artwork, system fonts, no copied branding, names, artwork or layout.
