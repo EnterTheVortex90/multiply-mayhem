@@ -85,7 +85,7 @@ in full-screen standalone mode.
 | `app.js` | App screens, modes, adaptive engine, roster, stats, install handling |
 | `characters/` | Six optimised performer artworks (720px WebP, ~544KB total), cached offline |
 | `manifest.webmanifest` | PWA manifest (relative `start_url`/`scope`, maskable icon) |
-| `sw.js` | Service worker: versioned offline cache (`mm-v6`), network-first pages |
+| `sw.js` | Service worker: versioned offline cache (`mm-v7`), network-first pages |
 | `offline.html` | Fallback page if the very first load has no connection |
 | `icons/` | Original generated PNG icons (192, 512, maskable 512, Apple 180, favicons) |
 | `proof/`, `proof-v2/`, `proof-v3/` | Verification screenshots (not needed to run the game) |
@@ -104,3 +104,15 @@ confirmation; wrong answers hold ~1.6s with the clock paused and the missed
 fact re-asked a few questions later; backgrounding auto-pauses fairly;
 Arena layout works in landscape/tablet/desktop; service-worker updates
 precache with HTTP-cache bypass and only clear this app's own caches.
+
+## Playtest fix bundle (2026-12-19, cache `mm-v7`)
+
+Studio Stage themes/Frames tabs reachable on phones (identity-card grid
+overlap fixed); onboarding stage name is an empty field with Nova as the
+placeholder/default and name/goal sit above the roster; a ~350ms
+tap-through guard stops double-taps falling through modals and screen
+changes; Arena rival pace scales to the player's own speed (Rookie
+genuinely winnable, Legend challenges fast players) with stars tracking
+accuracy at the volume answered; rank-up, daily-goal and unlock
+celebrations plus "◉X to next unlock" progress on Home, Studio and
+results.

@@ -254,7 +254,32 @@ function unlockAchievements(session) {
   return newly.filter(Boolean);
 }
 
+/* ---------------- Next unlock + celebrations ---------------- */
+function nextUnlock() {
+  const all = [
+    ...PERFORMERS.map((i) => ({ ...i, kind: "performers" })),
+    ...STAGE_THEMES.map((i) => ({ ...i, kind: "themes" })),
+    ...FRAMES.map((i) => ({ ...i, kind: "frames" }))
+  ].filter((i) => i.cost > 0 && !studioOwned(i.kind).includes(i.id))
+    .sort((a, b) => a.cost - b.cost);
+  return all[0] || null;
+}
+function nextUnlockHTML() {
+  const next = nextUnlock();
+  if (!next) return `<p class="next-unlock">Every performer, theme and frame unlocked. Full roster.</p>`;
+  const short = next.cost - state.coins;
+  return short > 0
+    ? `<p class="next-unlock">◉ ${short} to <strong>${esc(next.name)}</strong></p>`
+    : `<p class="next-unlock">You can unlock <strong>${esc(next.name)}</strong> now in the Studio.</p>`;
+}
+
 /* ---------------- Navigation, toast, modal ---------------- */
+/* Tap-through guard: a double-tapping kid's second tap must not fall
+   through a modal/screen transition onto whatever is underneath
+   (backdrop-close, cancel a buy, land on the wrong tab). */
+let tapGuardUntil = 0;
+function guardTaps(ms) { tapGuardUntil = Math.max(tapGuardUntil, Date.now() + (ms || 350)); }
+const tapsGuarded = () => Date.now() < tapGuardUntil;
 let currentView = "home";
 const viewEl = $("#view");
 function toast(msg) {
@@ -264,6 +289,7 @@ function toast(msg) {
 }
 function show(view) {
   if (!state.profileCreated && view !== "onboarding") view = "onboarding";
+  guardTaps();
   currentView = view;
   document.body.classList.toggle("playing", view === "game" || view === "results");
   $("#tabbar").hidden = view === "game" || view === "results" || view === "onboarding";
@@ -272,12 +298,13 @@ function show(view) {
   window.scrollTo({ top: 0 });
 }
 function openModal(html, label) {
+  guardTaps();
   $("#modalRoot").innerHTML = `<div class="modal-backdrop" data-close-modal>
     <section class="modal panel" role="dialog" aria-modal="true" aria-label="${esc(label || "Dialog")}">${html}</section></div>`;
   const first = $("#modalRoot .modal button:not(.modal-close), #modalRoot .modal input");
   if (first) first.focus();
 }
-function closeModal() { $("#modalRoot").innerHTML = ""; }
+function closeModal() { if ($("#modalRoot").innerHTML) guardTaps(); $("#modalRoot").innerHTML = ""; }
 function modalHead(eyebrow, title) {
   return `<div class="modal-head"><div><p class="eyebrow">${esc(eyebrow)}</p><h2>${esc(title)}</h2></div>
     <button class="modal-close" type="button" data-close aria-label="Close">×</button></div>`;
@@ -286,7 +313,7 @@ function modalHead(eyebrow, title) {
 /* ---------------- Onboarding ---------------- */
 let onboardDraft = null;
 function renderOnboarding() {
-  if (!onboardDraft) onboardDraft = { name: state.stageName || "Nova", performerId: state.performerId || "kade", goal: 30 };
+  if (!onboardDraft) onboardDraft = { name: "", performerId: state.performerId || "kade", goal: 30 };
   const d = onboardDraft;
   const perf = performerById(d.performerId);
   viewEl.innerHTML = `<div class="onboard">
@@ -300,6 +327,17 @@ function renderOnboarding() {
         <p class="performer-tag"><strong>${esc(perf.name)}</strong><span>${esc(perf.trait)}</span></p>
       </div>
     </section>
+    <div class="onboard-grid">
+      <section class="panel mini-panel">
+        <div class="field"><label for="onboardName">Stage name</label>
+          <input id="onboardName" type="text" maxlength="18" value="${esc(d.name)}" placeholder="Nova" autocomplete="off">
+          <p class="field-hint">Type your own, or leave it blank to play as Nova.</p></div>
+      </section>
+      <section class="panel mini-panel">
+        <div class="field"><label>Daily goal</label>
+          <div class="choice-row">${[20, 30, 50].map((g) => `<button type="button" class="choice" data-onboard-goal="${g}" aria-pressed="${d.goal === g}">${g} answers</button>`).join("")}</div></div>
+      </section>
+    </div>
     <section class="panel mini-panel roster-panel">
       <div class="mini-panel-head"><h3>Starting roster</h3><span class="chip lime">3 performers included</span></div>
       <div class="roster-strip" role="group" aria-label="Choose your performer">
@@ -312,16 +350,6 @@ function renderOnboarding() {
       </div>
       <p class="lede" style="font-size:14px">Three more performers, stage themes and frames unlock with coins in the Studio.</p>
     </section>
-    <div class="onboard-grid">
-      <section class="panel mini-panel">
-        <div class="field"><label for="onboardName">Stage name</label>
-          <input id="onboardName" type="text" maxlength="18" value="${esc(d.name)}" autocomplete="off"></div>
-      </section>
-      <section class="panel mini-panel">
-        <div class="field"><label>Daily goal</label>
-          <div class="choice-row">${[20, 30, 50].map((g) => `<button type="button" class="choice" data-onboard-goal="${g}" aria-pressed="${d.goal === g}">${g} answers</button>`).join("")}</div></div>
-      </section>
-    </div>
     <button class="btn primary onboard-cta" type="button" data-action="create-profile">Create profile and start playing →</button>
   </div>`;
 }
@@ -365,8 +393,10 @@ function renderHome() {
       </section>
       <section class="panel mini-panel">
         <div class="mini-panel-head"><h3>Today</h3><span class="chip lime">${state.daily.answered}/${state.daily.goal}</span></div>
-        <div class="daily-line"><span>Daily goal</span><span>${dailyPct}%</span></div>
+        <div class="daily-line"><span>Daily goal${state.daily.answered >= state.daily.goal ? " · complete ✓" : ""}</span><span>${dailyPct}%</span></div>
         <div class="progress-track"><div class="progress-fill" style="width:${dailyPct}%"></div></div>
+        <p class="today-meta">${state.daily.streakDays ? `<span class="chip lime">${state.daily.streakDays}-day streak</span>` : `<span class="chip">Play 5+ answers to start a streak</span>`}</p>
+        ${nextUnlockHTML()}
         <div class="metric-row" style="margin-top:14px">
           <div class="metric"><b>${accuracy()}%</b><span>Accuracy</span></div>
           <div class="metric"><b>${fmtMs(avgMs())}</b><span>Avg answer</span></div>
@@ -478,6 +508,7 @@ function renderStudio() {
     <div class="page-head"><div><p class="eyebrow">Studio</p><h1>Performer roster</h1>
     <p class="lede">Choose your performer, then unlock the rest of the roster, stage lighting and frames with coins.</p></div>
     <span class="chip lime">◉ ${state.coins}</span></div>
+    ${nextUnlockHTML()}
     <div class="studio-grid">
       <section class="panel identity-card frame-${esc(state.frame.replace("frame-",""))}" style="${heroStyle()};--accent:${perf.accent}">
         ${performerImg(perf, "identity-performer-img", true)}
@@ -537,8 +568,24 @@ function confirmBuy() {
   const ownedList = studioOwned(kind);
   if (item.cost > 0 && !ownedList.includes(id)) {
     if (state.coins < item.cost) { toast(`Need ${item.cost - state.coins} more coins for ${item.name}.`); return; }
-    state.coins -= item.cost; ownedList.push(id); sfx.buy(); toast(`${item.name} unlocked.`);
+    state.coins -= item.cost; ownedList.push(id); sfx.buy();
     unlockAchievements(null);
+    applyEquip(kind, id);
+    const art = kind === "performers"
+      ? `<div class="celebration-art" style="--accent:${item.accent}">${performerImg(item, "celebration-img", true)}<div class="hero-shade" aria-hidden="true"></div></div>`
+      : kind === "themes"
+        ? `<div class="celebration-art theme-preview" style="--theme-a:${item.a};--theme-b:${item.b}" aria-hidden="true"><i></i><i></i></div>`
+        : `<div class="celebration-art frame-preview frame-${esc(item.id.replace("frame-",""))}" aria-hidden="true"><span>${esc(currentPerformer().name[0])}</span></div>`;
+    openModal(`<div class="celebration">
+      <p class="eyebrow">Unlocked</p>
+      <h2>${esc(item.name)} joins the show</h2>
+      ${art}
+      <p class="lede" style="margin-inline:auto">${esc(kind === "performers" ? item.trait : item.desc)} · equipped now. Coins left: <strong>◉ ${state.coins}</strong></p>
+      ${nextUnlockHTML()}
+      <div class="modal-actions"><button class="btn primary" type="button" data-close>Keep browsing</button></div>
+    </div>`, `${item.name} unlocked`);
+    buzz([40, 40, 90]);
+    return;
   }
   applyEquip(kind, id);
 }
@@ -746,6 +793,7 @@ const FESTIVAL_ROUNDS = [
   { name: "Round 3 · Headline set", tables: [7,8,9,11,12] }
 ];
 function startSession(cfg) {
+  guardTaps();
   closeModal();
   const mode = MODES.find((m) => m.id === cfg.mode);
   session = {
@@ -754,6 +802,10 @@ function startSession(cfg) {
     streak: 0, bestStreak: 0, totalMs: 0, input: "", locked: false, lastKey: null,
     question: null, wrongFacts: [], startedAt: Date.now(), completed: false, place: null,
     finished: false, genuineComplete: false, achievementComplete: false,
+    rankAtStart: rankInfo().current.name,
+    dailyAnsweredAtStart: state.daily.date === todayKey() ? state.daily.answered : 0,
+    dailyGoalAtStart: state.daily.goal,
+    celebrations: [],
     queue: cfg.mode === "soundcheck" ? buildSoundcheckQueue() : [],
     pendingRequeue: [], requeuedKeys: [], feedbackTimer: null, feedbackPending: false,
     feedbackDelayLeft: 0, feedbackEndsAt: 0, pauseStartedAt: 0, autoPaused: false,
@@ -766,8 +818,25 @@ function startSession(cfg) {
   };
   if (session.mode === "festival") session.tables = [...FESTIVAL_ROUNDS[0].tables];
   if (session.mode === "arena") {
-    const base = { rookie: 0.17, pro: 0.25, legend: 0.34 }[session.difficulty] || 0.25;
-    session.opponents.forEach((o, i) => { o.pace = base * (0.82 + i * 0.16) * (0.9 + Math.random() * 0.2); });
+    /* Rival pace scales to the player's own speed, so Rookie is genuinely
+       winnable for a steady/slower 11-year-old and Legend still troubles
+       a 30+/min player. Floors/caps keep the levels distinct in absolute
+       terms; variance is capped so placings track performance, not luck. */
+    const expectedCorrect = state.totalAnswered >= 20 && avgMs()
+      ? clamp((60000 / avgMs()) * (state.totalCorrect / state.totalAnswered), 4, 34)
+      : 12;
+    const expectedProgress = expectedCorrect + Math.min(2, expectedCorrect * 0.08);
+    const topTarget = {
+      rookie: clamp(0.8 * expectedProgress, 5.5, 13),
+      pro: clamp(1.02 * expectedProgress, 10, 24),
+      legend: clamp(1.22 * expectedProgress, 16, 38)
+    }[session.difficulty] || clamp(1.02 * expectedProgress, 10, 24);
+    const spread = [0.78, 0.9, 1];
+    session.opponents.forEach((o, i) => {
+      o.pace = (topTarget / 60) * spread[i] * (0.98 + Math.random() * 0.04);
+    });
+    session.expectedProgress = expectedProgress;
+    session.topRivalTarget = topTarget;
   }
   if (session.mode === "practice") state.practiceTables = [...cfg.tables];
   save();
@@ -797,7 +866,7 @@ function tickTimer() {
   if (!session || session.paused || session.finished || session.duration == null) return;
   const left = timeLeft();
   if (session.mode === "arena") {
-    session.opponents.forEach((o) => { o.progress += o.pace * 0.1 * (0.65 + Math.random() * 0.7); });
+    session.opponents.forEach((o) => { o.progress += o.pace * 0.1 * (0.9 + Math.random() * 0.2); });
     renderArenaBoard();
   }
   updateHud();
@@ -1034,6 +1103,7 @@ function resumeSession(freshQuestion) {
 
 function finishSession(completed) {
   if (!session || session.finished) return;
+  guardTaps();
   const s = session;
   s.finished = true;
   stopTimer();
@@ -1086,6 +1156,16 @@ function finishSession(completed) {
   });
   state.sessions = state.sessions.slice(0, 30);
   s.newAchievements = unlockAchievements(s);
+  /* Celebrations fire once: rank/goal state is snapshotted at session
+     start, so a later session cannot re-celebrate the same crossing. */
+  s.celebrations = [];
+  const rankNow = rankInfo().current.name;
+  if (s.rankAtStart && rankNow !== s.rankAtStart) {
+    s.celebrations.push({ kind: "rank", title: `Rank up — ${rankNow}`, text: `${state.totalCorrect} correct answers. The crowd is getting louder.` });
+  }
+  if (s.dailyAnsweredAtStart < s.dailyGoalAtStart && state.daily.answered >= s.dailyGoalAtStart) {
+    s.celebrations.push({ kind: "goal", title: "Daily goal complete ✓", text: `${state.daily.answered}/${s.dailyGoalAtStart} answers today${state.daily.streakDays ? ` · ${state.daily.streakDays}-day streak` : ""}.` });
+  }
   save(); sfx.fanfare(); buzz([50, 50, 110]);
   renderResults(s);
 }
@@ -1104,8 +1184,11 @@ function renderResults(s) {
   $("#tabbar").hidden = true;
   currentView = "results";
   const acc = s.answered ? Math.round(100 * s.correct / s.answered) : 0;
-  let stars = acc >= 90 && s.correct >= 15 ? 3 : acc >= 75 && s.correct >= 8 ? 2 : s.correct >= 3 ? 1 : 0;
-  if (s.mode === "arena" && s.place === 1) stars = Math.max(stars, 2);
+  /* Stars track accuracy at the volume she actually answered, so a
+     slower player is not stuck on one star and a win never scores the
+     same as a distant third. */
+  let stars = acc >= 85 && s.correct >= 5 ? 3 : acc >= 60 && s.correct >= 3 ? 2 : s.correct >= 2 ? 1 : 0;
+  if (s.mode === "arena" && s.place === 1) stars = Math.max(stars, acc >= 75 ? 3 : 2);
   if (s.mode === "arena" && s.place === 2) stars = Math.max(stars, 1);
   const rehearse = s.wrongFacts.slice(0, 6).map((key) => { const [a, b] = key.split("x").map(Number); return `${a}×${b}=${a * b}`; });
   viewEl.innerHTML = `<div class="results">
@@ -1115,6 +1198,7 @@ function renderResults(s) {
       <div class="result-art frame-${esc(state.frame.replace("frame-",""))}" style="${heroStyle()}">${performerImg(currentPerformer(), "result-performer-img", true)}<div class="hero-shade" aria-hidden="true"></div></div>
       <p class="result-score">${s.score.toLocaleString()}</p>
       <p class="lede" style="margin-inline:auto">${"★".repeat(stars)}${"☆".repeat(3 - stars)} · ${esc(state.stageName)} · ${esc(rankInfo().current.name)}</p>
+      ${(s.celebrations || []).map((c) => `<div class="celebration-banner" role="status"><strong>${esc(c.title)}</strong><span>${esc(c.text)}</span></div>`).join("")}
       <div class="result-grid">
         <div class="metric"><b>${s.correct}/${s.answered}</b><span>Correct</span></div>
         <div class="metric"><b>${acc}%</b><span>Accuracy</span></div>
@@ -1122,6 +1206,7 @@ function renderResults(s) {
         <div class="metric"><b>+${s.coinsEarned}</b><span>Coins</span></div>
       </div>
       <p class="empty">Best streak <strong>${s.bestStreak}</strong> · Coins now <strong>◉ ${state.coins}</strong>${s.place ? ` · Arena placing <strong>${s.place}</strong>` : ""}</p>
+      ${nextUnlockHTML()}
       <div class="modal-actions result-actions">
         <button class="btn" type="button" data-nav="stats">View stats</button>
         <button class="btn primary" type="button" data-action="play-again">Play again</button>
@@ -1161,10 +1246,12 @@ function syncSoundButton() {
   btn.setAttribute("aria-label", state.settings.sound ? "Sound on. Tap to mute." : "Sound off. Tap to unmute.");
 }
 $("#soundToggle").addEventListener("click", () => {
+  if (tapsGuarded()) return;
   state.settings.sound = !state.settings.sound; save(); syncSoundButton();
   if (state.settings.sound) sfx.click();
 });
 document.addEventListener("click", (e) => {
+  if (tapsGuarded()) { e.preventDefault(); e.stopPropagation(); return; }
   const close = e.target.closest("[data-close]");
   if (close) { closeModal(); pendingBuy = null; if (session && session.paused && currentView === "game") resumeSession(true); return; }
   if (e.target.classList && e.target.classList.contains("modal-backdrop")) {
@@ -1291,6 +1378,11 @@ document.addEventListener("click", (e) => {
 });
 document.addEventListener("input", (e) => {
   if (e.target.id === "onboardName" && onboardDraft) onboardDraft.name = e.target.value;
+});
+/* Tapping a name field selects what's there, so typing replaces it
+   instead of appending to it. */
+document.addEventListener("focusin", (e) => {
+  if ((e.target.id === "onboardName" || e.target.id === "stageNameInput") && e.target.value) e.target.select();
 });
 document.addEventListener("change", (e) => {
   if (e.target.id === "importFile") importProgress(e.target.files[0]);

@@ -572,3 +572,51 @@ button{touch-action:manipulation}
   .feedback{min-height:14px;font-size:11.5px}
   .pad-hint{font-size:11.5px;line-height:1.25}
 }
+
+/* ===== Playtest fix bundle (mm-v7) ===== */
+/* Studio identity card: definite height at every width so the card
+   is a compact portrait on phones, full identity panel on desktop. */
+.identity-card{height:560px;min-height:0}
+@media (max-width:860px){.identity-card{height:520px}}
+@media (max-width:640px){.identity-card{height:308px}}
+
+.field-hint{margin:8px 0 0;color:var(--faint);font-size:13px;font-weight:650}
+.onboard-grid{margin-top:16px}
+.roster-panel{margin-top:16px}
+
+.next-unlock{margin:12px 0 0;color:var(--muted);font-weight:700}
+.next-unlock strong{color:var(--lime)}
+.today-meta{margin:12px 0 0}
+.studio-grid{margin-top:14px}
+
+/* Celebrations: gentle pop + static confetti dots, no flashing.
+   Reduced-motion rules above already still the animation. */
+.celebration{text-align:center}
+.celebration h2{font-size:26px}
+.celebration-art{position:relative;width:min(300px,100%);height:230px;margin:16px auto 6px;overflow:hidden;border-radius:18px;border:1px solid var(--line)}
+.celebration-art.theme-preview,.celebration-art.frame-preview{height:150px}
+.celebration-img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 10%}
+.celebration .next-unlock{margin-top:10px}
+.celebration-banner{margin:14px auto 0;max-width:520px;padding:14px 16px;border-radius:14px;text-align:center;
+  border:1px solid rgba(200,245,66,.5);
+  background:
+    radial-gradient(circle at 8% 30%,rgba(255,77,141,.5) 0 3px,transparent 4px),
+    radial-gradient(circle at 92% 24%,rgba(57,213,232,.55) 0 3px,transparent 4px),
+    radial-gradient(circle at 16% 82%,rgba(255,176,46,.55) 0 3px,transparent 4px),
+    radial-gradient(circle at 85% 78%,rgba(200,245,66,.55) 0 3px,transparent 4px),
+    linear-gradient(145deg,rgba(200,245,66,.16),rgba(57,213,232,.08)),var(--panel2);
+  animation:celebrationPop .45s ease both}
+.celebration-banner strong{display:block;font-size:19px;letter-spacing:-.02em;color:var(--lime)}
+.celebration-banner span{display:block;margin-top:3px;color:var(--muted);font-weight:700}
+@keyframes celebrationPop{from{opacity:0;transform:scale(.96) translateY(6px)}to{opacity:1;transform:none}}
+
+/* Play cards compact on phones so they clear the floating tab bar */
+@media (max-width:640px){
+  .mode-card{min-height:132px;padding:16px}
+  .mode-card.featured{min-height:150px}
+  .mode-grid{padding-bottom:10px}
+}
+/* The real overlap cause: leftover top:92px from the old sticky rule
+   shifted the (now relative) identity card 92px down over the tabs. */
+.identity-card{top:auto}
+@media (min-width:861px){.identity-card{position:sticky;top:92px}}
