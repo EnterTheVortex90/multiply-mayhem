@@ -21,9 +21,9 @@ at its original price and a starting performer is assigned.
 
 ## Modes
 
-- **Arena** — 60-second race against three AI rivals with live standings.
+- **Arena** — 60-second race against three AI rivals with live standings (Rookie level until your first win).
 - **Studio Session** — 60-second timed fluency run, score from speed + accuracy.
-- **Soundcheck** — 20-question diagnostic across every table.
+- **Soundcheck** — 22-question diagnostic, two questions from every table.
 - **Festival** — three escalating 30-second rounds.
 - **Garage Practice** — untimed, selectable tables or weakest-fact focus.
 
@@ -85,7 +85,7 @@ in full-screen standalone mode.
 | `app.js` | App screens, modes, adaptive engine, roster, stats, install handling |
 | `characters/` | Six optimised performer artworks (720px WebP, ~544KB total), cached offline |
 | `manifest.webmanifest` | PWA manifest (relative `start_url`/`scope`, maskable icon) |
-| `sw.js` | Service worker: versioned offline cache (`mm-v5`), network-first pages |
+| `sw.js` | Service worker: versioned offline cache (`mm-v6`), network-first pages |
 | `offline.html` | Fallback page if the very first load has no connection |
 | `icons/` | Original generated PNG icons (192, 512, maskable 512, Apple 180, favicons) |
 | `proof/`, `proof-v2/`, `proof-v3/` | Verification screenshots (not needed to run the game) |
@@ -93,3 +93,14 @@ in full-screen standalone mode.
 Everything is original: generated performer artwork in full age-appropriate
 stage outfits, programmatically generated icon artwork, system fonts, no
 copied branding, names, artwork or layout.
+
+## Audit must-fix bundle (2026-12-19, cache `mm-v6`)
+
+Early-quit rewards scale with completion (placing/achievements only on
+genuine completion, daily streak needs 5+ answers that day); weak-fact
+drill targets the actual weak facts; Soundcheck checks every table twice;
+first run goes straight to a Rookie Arena race; Studio purchases ask for
+confirmation; wrong answers hold ~1.6s with the clock paused and the missed
+fact re-asked a few questions later; backgrounding auto-pauses fairly;
+Arena layout works in landscape/tablet/desktop; service-worker updates
+precache with HTTP-cache bypass and only clear this app's own caches.

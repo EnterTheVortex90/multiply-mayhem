@@ -448,3 +448,127 @@ body.reduced-motion *,body.reduced-motion *::before,body.reduced-motion *::after
   .pad{gap:6px;margin-top:7px}
   .pad button{min-height:44px}
 }
+
+/* ===== Audit must-fix bundle (mm-v6) ===== */
+html,body{overscroll-behavior:none}
+button{touch-action:manipulation}
+.chip.wrap{white-space:normal;text-align:left;line-height:1.35}
+.pad-hint{margin:10px 0 0;text-align:center;color:var(--cyan);font-size:13.5px;font-weight:750}
+.pad-hint + .pad{margin-top:8px}
+
+/* A6: onboarding start always visible */
+.onboard{padding-bottom:84px}
+.onboard-cta{position:sticky;bottom:calc(12px + var(--safe-bottom));z-index:20;width:100%;
+  margin-top:16px;min-height:56px;font-size:17px;box-shadow:0 14px 34px rgba(0,0,0,.55),0 0 0 1px rgba(200,245,66,.35)}
+
+/* A11: arena board correct at every width, not just phones */
+.racer{grid-template-columns:36px minmax(84px,150px) 1fr 42px}
+.racer-bust{display:block;width:34px;height:34px;border-radius:9px;overflow:hidden;flex:none}
+
+/* A7: results actions reachable; compact art on phones */
+.result-actions{margin-top:16px}
+@media (max-width:640px){
+  .result-hero{padding:18px 16px}
+  .result-art{height:168px;margin-top:10px}
+  .result-score{font-size:52px}
+  .result-grid{margin:12px 0}
+  /* Studio shop reachable without scrolling past a full portrait */
+  .identity-card{min-height:308px}
+  .identity-copy .performer-trait{display:none}
+}
+
+/* A11: landscape phones — pad beside the question, everything visible */
+@media (max-height:520px) and (min-width:641px), (max-height:840px) and (min-width:900px){
+  body.playing .topbar{padding:calc(4px + var(--safe-top)) 0 4px}
+  body.playing .brand-mark{width:30px;height:30px;font-size:16px}
+  body.playing .brand-text small{display:none}
+  body.playing .coin-pill{padding:5px 10px}
+  body.playing .icon-btn{width:32px;height:32px}
+  body.playing .view{padding:6px 0 2px}
+  body.playing .app{padding-bottom:calc(6px + var(--safe-bottom))}
+  .game-shell{max-width:920px;display:grid;column-gap:16px;row-gap:6px;
+    grid-template-columns:minmax(0,1fr) 300px;
+    grid-template-areas:"head head" "board pad" "time pad" "hud pad" "energy pad" "question pad" "question hint"}
+  .game-head{grid-area:head;margin-bottom:0}
+  .game-title strong{font-size:17px}
+  .game-head .btn.small{min-height:34px}
+  .arena-board{grid-area:board;padding:4px 12px;margin-bottom:0}
+  .racer{grid-template-columns:26px minmax(70px,120px) 1fr 34px;gap:8px;padding:1.5px 0;font-size:13.5px}
+  .racer-bust{width:24px;height:24px;border-radius:7px}
+  .time-track{grid-area:time}
+  .hud{grid-area:hud;margin:0;gap:6px}
+  .hud-cell{padding:3px 4px}
+  .hud-cell b{font-size:16px;line-height:1.15}
+  .energy-row{grid-area:energy;margin:0}
+  .question-card{grid-area:question;padding:8px 12px 8px;align-self:start}
+  .question{font-size:40px;margin:2px 0 6px}
+  .answer-box{min-height:40px;font-size:27px}
+  .feedback{min-height:17px;margin-top:4px;font-size:13px}
+  .pad{grid-area:pad;margin-top:0;gap:6px;align-self:start}
+  .pad button{min-height:44px;font-size:21px}
+  .pad-hint{grid-area:hint;margin:0}
+  /* Non-arena modes have no board row; question card stretches instead */
+  .game-shell:not(:has(.arena-board)){grid-template-areas:"head head" "time pad" "hud pad" "energy pad" "question pad" "question hint"}
+}
+
+/* A11: tablet/desktop Arena fits one screen too */
+@media (min-width:641px) and (max-height:1060px){
+  body.playing .topbar{padding:calc(8px + var(--safe-top)) 0 7px}
+  body.playing .brand-mark{width:34px;height:34px;font-size:18px}
+  body.playing .icon-btn{width:36px;height:36px}
+  body.playing .view{padding:10px 0 4px}
+  .game-head{margin-bottom:7px}
+  .game-title strong{font-size:19px}
+  .arena-board{padding:6px 14px;margin-bottom:8px}
+  .racer{padding:2.5px 0}
+  .racer-bust{width:28px;height:28px}
+  .hud{margin:8px 0 0;gap:7px}
+  .hud-cell{padding:5px 8px}
+  .hud-cell b{font-size:18px;line-height:1.15}
+  .energy-row{margin:7px 0}
+  .question-card{padding:12px 16px 10px}
+  .question{font-size:50px;margin:4px 0 10px}
+  .answer-box{min-height:48px;font-size:32px}
+  .feedback{min-height:21px;margin-top:7px}
+  .pad{gap:7px;margin-top:10px}
+  .pad button{min-height:50px;font-size:22px}
+}
+
+/* Short landscape phones: question + answer box fully on screen too */
+@media (max-height:520px) and (min-width:641px){
+  .game-title small{display:none}
+  .game-title strong{font-size:16px}
+  .arena-board{padding:3px 12px}
+  .racer{padding:1px 0;font-size:12.5px}
+  .racer-bust{width:20px;height:20px;border-radius:6px}
+  .hud-cell{padding:2px 4px}
+  .hud-cell span{font-size:9px}
+  .hud-cell b{font-size:15px}
+  .energy-row{display:none}
+  .question-card{padding:6px 12px}
+  .question-type{font-size:9.5px}
+  .question{font-size:32px;margin:1px 0 5px}
+  .answer-box{min-height:34px;font-size:24px}
+  .feedback{min-height:15px;margin-top:3px;font-size:12px}
+  .pad button{min-height:42px}
+}
+@media (max-height:520px) and (min-width:641px){
+  body.playing .topbar{padding:2px 0}
+  body.playing .brand-mark{width:26px;height:26px;font-size:14px}
+  body.playing .brand-text strong{font-size:14px}
+  body.playing .coin-pill{padding:3px 9px;font-size:14px}
+  body.playing .icon-btn{width:28px;height:28px}
+  body.playing .view{padding:4px 0 2px}
+  .game-shell{row-gap:4px;grid-template-rows:auto auto 8px auto 0 auto auto}
+  .game-head .btn.small{min-height:30px;padding:4px 12px}
+  .arena-board{padding:2px 10px}
+  .racer{font-size:12px}
+  .racer-bust{width:18px;height:18px}
+  .hud-cell{padding:1px 4px}
+  .hud-cell b{font-size:14px}
+  .question-card{padding:5px 10px}
+  .question{font-size:30px}
+  .answer-box{min-height:32px;font-size:22px}
+  .feedback{min-height:14px;font-size:11.5px}
+  .pad-hint{font-size:11.5px;line-height:1.25}
+}

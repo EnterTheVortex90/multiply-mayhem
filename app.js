@@ -67,8 +67,8 @@ const MODES = [
     blurb: "Race three rival performers. Every correct answer moves you up the board — speed and streaks decide the placing." },
   { id: "studio", kicker: "Timed fluency · 60 seconds", name: "Studio Session", glyph: "S",
     blurb: "The core workout. Sixty seconds, adaptive questions, score built on speed and accuracy." },
-  { id: "soundcheck", kicker: "Diagnostic · 20 questions", name: "Soundcheck", glyph: "?",
-    blurb: "A short check across every table to find the facts that need work, then target them." },
+  { id: "soundcheck", kicker: "Diagnostic · 22 questions", name: "Soundcheck", glyph: "?",
+    blurb: "Two questions from every table to find the facts that need work, then target them." },
   { id: "festival", kicker: "Challenge · 3 rounds", name: "Festival", glyph: "F",
     blurb: "Three escalating 30-second rounds, from warm-up tables to the full headline set." },
   { id: "practice", kicker: "Untimed · your pace", name: "Garage Practice", glyph: "P",
@@ -213,8 +213,14 @@ function factStats() {
   }).filter((f) => f.seen > 0);
 }
 function weakFacts(limit) {
-  return factStats().filter((f) => f.seen >= 2).sort((x, y) => (x.mastery - y.mastery) || (y.wrong - x.wrong)).slice(0, limit || 6);
+  /* One wrong or slow answer is enough to flag a fact: a Soundcheck only
+     sees each fact once or twice, so requiring seen>=2 hid almost all. */
+  return factStats()
+    .filter((f) => f.mastery < 80 && (f.wrong > 0 || (f.avgMs != null && f.avgMs > 4000)))
+    .sort((x, y) => (x.mastery - y.mastery) || (y.wrong - x.wrong))
+    .slice(0, limit || 6);
 }
+const soundcheckDone = () => state.sessions.some((x) => x.mode === "soundcheck");
 function tableMastery(table) {
   const rows = factStats().filter((f) => f.a === table);
   if (!rows.length) return null;
@@ -222,24 +228,28 @@ function tableMastery(table) {
   return Math.round(rows.reduce((s, f) => s + f.mastery * f.seen, 0) / Math.max(1, seen));
 }
 function recommendedMode() {
-  if (state.totalAnswered < 20) return { mode: "soundcheck", title: "Start with a Soundcheck", text: "Twenty questions across every table. It maps your strengths and finds the facts worth drilling." };
+  if (!state.sessions.length) return { mode: "arena", direct: true, cta: "Race in Arena",
+    title: "Your first Arena race", secondary: "soundcheck",
+    text: "Sixty seconds against three rival performers, on Rookie level so it is winnable. Every correct answer moves you up the board." };
+  if (!soundcheckDone() && state.totalAnswered < 60) return { mode: "soundcheck", cta: "Start Soundcheck",
+    title: "Run a Soundcheck", text: "Two questions from every table. It maps your strengths and finds the facts worth drilling." };
   const weak = weakFacts(3);
-  if (weak.length && weak[0].mastery < 65) return { mode: "practice", focusWeak: true, title: "Drill your weak facts", text: `${weak.map((f) => `${f.a}×${f.b}`).join(", ")} are costing you time. A focused Garage Practice set will tighten them up.` };
-  if (state.daily.answered < state.daily.goal) return { mode: "studio", title: "Hit today's goal", text: `${state.daily.goal - state.daily.answered} answers to go. One Studio Session should close most of the gap.` };
-  return { mode: "arena", title: "Take on the Arena", text: "Daily goal done. Race the rivals and defend your placing." };
+  if (weak.length && weak[0].mastery < 65) return { mode: "practice", focusWeak: true, cta: "Drill weak facts", title: "Drill your weak facts", text: `${weak.map((f) => `${f.a}×${f.b}`).join(", ")} are costing you time. A focused Garage Practice set will tighten them up.` };
+  if (state.daily.answered < state.daily.goal) return { mode: "studio", cta: "Start Studio Session", title: "Hit today's goal", text: `${state.daily.goal - state.daily.answered} answers to go. One Studio Session should close most of the gap.` };
+  return { mode: "arena", cta: "Race in Arena", title: "Take on the Arena", text: "Daily goal done. Race the rivals and defend your placing." };
 }
 function unlockAchievements(session) {
   const newly = [];
   const has = (id) => state.achievements.includes(id);
   const grant = (id, ok) => { if (ok && !has(id)) { state.achievements.push(id); newly.push(ACHIEVEMENTS.find((a) => a.id === id)); } };
-  grant("first-session", !!session);
+  grant("first-session", !!session && session.answered > 0);
   grant("correct-100", state.totalCorrect >= 100);
   grant("correct-500", state.totalCorrect >= 500);
   grant("streak-10", !!session && session.bestStreak >= 10);
-  grant("arena-win", !!session && session.mode === "arena" && session.place === 1);
-  grant("festival", !!session && session.mode === "festival" && session.completed);
-  grant("sharp", !!session && session.answered >= 20 && session.correct / session.answered >= 0.9);
-  grant("fast", !!session && session.answered >= 15 && session.totalMs / session.answered < 2500);
+  grant("arena-win", !!session && session.mode === "arena" && session.place === 1 && session.genuineComplete);
+  grant("festival", !!session && session.mode === "festival" && session.genuineComplete);
+  grant("sharp", !!session && session.achievementComplete && session.answered >= 20 && session.correct / session.answered >= 0.9);
+  grant("fast", !!session && session.achievementComplete && session.answered >= 15 && session.totalMs / session.answered < 2500);
   grant("collector", (state.ownedPerformers.length + state.ownedThemes.length + state.ownedFrames.length) >= 8);
   return newly.filter(Boolean);
 }
@@ -312,7 +322,7 @@ function renderOnboarding() {
           <div class="choice-row">${[20, 30, 50].map((g) => `<button type="button" class="choice" data-onboard-goal="${g}" aria-pressed="${d.goal === g}">${g} answers</button>`).join("")}</div></div>
       </section>
     </div>
-    <button class="btn primary" type="button" data-action="create-profile" style="width:100%;margin-top:16px;min-height:54px;font-size:17px">Create profile and enter</button>
+    <button class="btn primary onboard-cta" type="button" data-action="create-profile">Create profile and start playing →</button>
   </div>`;
 }
 
@@ -341,7 +351,7 @@ function renderHome() {
           <div class="progress-track"><div class="progress-fill" style="width:${r.pct}%"></div></div>
         </div>
         <div class="hero-actions">
-          <button class="btn primary" type="button" data-action="recommended">Play recommended</button>
+          <button class="btn primary" type="button" data-action="recommended">${esc(rec.cta || "Play")}</button>
           <button class="btn" type="button" data-nav="play">All modes</button>
           <button class="btn ghost" type="button" data-nav="studio">Studio</button>
         </div>
@@ -350,7 +360,8 @@ function renderHome() {
     <div class="side-stack">
       <section class="panel recommend">
         <p class="eyebrow">Next session</p><h2>${esc(rec.title)}</h2><p>${esc(rec.text)}</p>
-        <button class="btn primary" type="button" data-action="recommended">Start</button>
+        <button class="btn primary" type="button" data-action="recommended">${esc(rec.cta || "Start")}</button>
+        ${rec.secondary ? `<button class="btn ghost" type="button" data-mode="soundcheck" style="margin-left:8px">Or run a Soundcheck first</button>` : ""}
       </section>
       <section class="panel mini-panel">
         <div class="mini-panel-head"><h3>Today</h3><span class="chip lime">${state.daily.answered}/${state.daily.goal}</span></div>
@@ -365,7 +376,7 @@ function renderHome() {
       <section class="panel mini-panel">
         <div class="mini-panel-head"><h3>Weak facts</h3><button class="btn small ghost" type="button" data-action="drill-weak">Drill</button></div>
         ${weak.length ? `<div class="weak-list">${weak.map((f) => `<span class="chip magenta">${f.a}×${f.b} · ${f.mastery}%</span>`).join("")}</div>`
-          : `<p class="empty">Run a Soundcheck and your weakest facts will show here.</p>`}
+          : `<p class="empty">${soundcheckDone() ? "No weak facts right now — nice work. Keep racing and any fact you miss will show here." : "Run a Soundcheck and your weakest facts will show here."}</p>`}
       </section>
       <section class="panel mini-panel">
         <div class="mini-panel-head"><h3>Recent results</h3><button class="btn small ghost" type="button" data-nav="stats">Stats</button></div>
@@ -391,18 +402,26 @@ function renderPlayHub() {
 let setup = null;
 function openSetup(modeId, preset) {
   const mode = MODES.find((m) => m.id === modeId);
+  const focusWeak = !!(preset && preset.focusWeak);
+  const weak = focusWeak ? weakFacts(8) : [];
   setup = {
     mode: modeId,
-    tables: modeId === "practice" ? [...state.practiceTables] : modeId === "soundcheck" || modeId === "festival" ? [2,3,4,5,6,7,8,9,10,11,12] : [3,4,6,7,8,9],
-    focusWeak: !!(preset && preset.focusWeak),
-    difficulty: "pro"
+    /* A weak-fact drill must actually contain the weak facts' tables. */
+    tables: focusWeak
+      ? (weak.length ? [...new Set(weak.map((f) => f.a))].sort((a, b) => a - b) : [2,3,4,5,6,7,8,9,10,11,12])
+      : modeId === "practice" ? [...state.practiceTables]
+      : modeId === "soundcheck" || modeId === "festival" ? [2,3,4,5,6,7,8,9,10,11,12] : [3,4,6,7,8,9],
+    focusWeak,
+    /* Rookie until she has won an Arena race; then Pro is the default. */
+    difficulty: (preset && preset.difficulty) || (state.achievements.includes("arena-win") ? "pro" : "rookie")
   };
   const tableSection = modeId === "practice" ? `
     <div class="setup-group"><h3>Tables</h3>
       <div class="table-picker">${[2,3,4,5,6,7,8,9,10,11,12].map((t) => `<button type="button" class="table-chip" data-setup-table="${t}" aria-pressed="${setup.tables.includes(t)}">${t}×</button>`).join("")}</div>
       <div class="choice-row" style="margin-top:12px">
         <button type="button" class="choice" data-setup-focus aria-pressed="${setup.focusWeak}">Focus weakest facts</button>
-      </div></div>`
+      </div>
+      ${setup.focusWeak ? `<p class="lede" style="font-size:14px">${weak.length ? `Drilling: ${weak.map((f) => `${f.a}×${f.b}`).join(", ")}.` : "No weak facts mapped yet — run a Soundcheck and they will be targeted here."}</p>` : ""}</div>`
     : (modeId === "studio" || modeId === "arena") ? `
     <div class="setup-group"><h3>Table set</h3><div class="choice-row">
       <button type="button" class="choice" data-setup-set="core" aria-pressed="false">Core · 2 5 10</button>
@@ -483,19 +502,45 @@ function renderStudio() {
       </section>
     </div>`;
 }
+let pendingBuy = null;
 function equipStudio(kind, id) {
   const item = studioCatalogue(kind).find((i) => i.id === id);
   if (!item) return;
   const ownedList = studioOwned(kind);
   if (item.cost > 0 && !ownedList.includes(id)) {
     if (state.coins < item.cost) { toast(`Need ${item.cost - state.coins} more coins for ${item.name}.`); buzz(60); return; }
-    state.coins -= item.cost; ownedList.push(id); sfx.buy(); toast(`${item.name} unlocked.`);
-    unlockAchievements(null);
-  } else sfx.click();
+    /* One tap to look must never spend: confirm first. */
+    pendingBuy = { kind, id };
+    openModal(`${modalHead("Studio", `Unlock ${item.name}?`)}
+      <p class="lede" style="margin-top:0">${esc(kind === "performers" ? item.trait : item.desc)}</p>
+      <p class="empty">Cost <strong>◉ ${item.cost}</strong> · You have <strong>◉ ${state.coins}</strong> · After unlocking: <strong>◉ ${state.coins - item.cost}</strong></p>
+      <div class="modal-actions"><button class="btn ghost" type="button" data-close>Not yet</button>
+      <button class="btn primary" type="button" data-action="confirm-buy">Unlock for ◉ ${item.cost}</button></div>`,
+      `Unlock ${item.name}`);
+    return;
+  }
+  sfx.click();
+  applyEquip(kind, id);
+}
+function applyEquip(kind, id) {
   if (kind === "performers") state.performerId = id;
   else if (kind === "themes") state.stageTheme = id;
   else state.frame = id;
   save(); renderStudio();
+}
+function confirmBuy() {
+  if (!pendingBuy) { closeModal(); return; }
+  const { kind, id } = pendingBuy; pendingBuy = null;
+  const item = studioCatalogue(kind).find((i) => i.id === id);
+  closeModal();
+  if (!item) return;
+  const ownedList = studioOwned(kind);
+  if (item.cost > 0 && !ownedList.includes(id)) {
+    if (state.coins < item.cost) { toast(`Need ${item.cost - state.coins} more coins for ${item.name}.`); return; }
+    state.coins -= item.cost; ownedList.push(id); sfx.buy(); toast(`${item.name} unlocked.`);
+    unlockAchievements(null);
+  }
+  applyEquip(kind, id);
 }
 
 /* ---------------- Stats ---------------- */
@@ -619,8 +664,58 @@ function weightedPick(candidates) {
   for (const c of candidates) { roll -= c.weight; if (roll <= 0) return c; }
   return candidates[candidates.length - 1];
 }
+function buildQuestion(session, a, b, type) {
+  const product = a * b;
+  let prompt = `${a} × ${b}`, answer = product, label = "Multiply";
+  if (type === "divide") { prompt = `${product} ÷ ${a}`; answer = b; label = "Divide"; }
+  else if (type === "missing") { prompt = `${a} × ? = ${product}`; answer = b; label = "Missing number"; }
+  session.lastKey = factKey(a, b);
+  session.recentKeys = [...(session.recentKeys || []), session.lastKey].slice(-3);
+  return { a, b, key: factKey(a, b), type, prompt, answer, label, startedAt: performance.now() };
+}
+function randomType() {
+  const roll = Math.random();
+  return roll >= 0.8 ? "missing" : roll >= 0.55 ? "divide" : "multiply";
+}
+/* Soundcheck: exactly two questions per table (22 total), mostly multiply
+   with some inverse facts, so every table is genuinely checked. */
+function buildSoundcheckQueue() {
+  const tables = [2,3,4,5,6,7,8,9,10,11,12];
+  const types = ["multiply","multiply","multiply","multiply","multiply","multiply","multiply",
+    "multiply","multiply","multiply","multiply","multiply","multiply","multiply",
+    "divide","divide","divide","divide","missing","missing","missing","missing"];
+  for (let i = types.length - 1; i > 0; i--) { const j = rand(i + 1); [types[i], types[j]] = [types[j], types[i]]; }
+  const queue = [];
+  tables.forEach((a) => {
+    const bs = new Set();
+    while (bs.size < 2) bs.add(2 + rand(11));
+    bs.forEach((b) => queue.push({ a, b }));
+  });
+  for (let i = queue.length - 1; i > 0; i--) { const j = rand(i + 1); [queue[i], queue[j]] = [queue[j], queue[i]]; }
+  queue.forEach((q, i) => { q.type = types[i]; });
+  return queue;
+}
 function nextQuestion(session) {
+  /* Missed facts come back 3–5 questions later, as the plain fact. */
+  const dueIdx = session.pendingRequeue.findIndex((r) => session.answered >= r.dueAnswered);
+  if (dueIdx >= 0) {
+    const [due] = session.pendingRequeue.splice(dueIdx, 1);
+    return buildQuestion(session, due.a, due.b, "multiply");
+  }
+  if (session.queue && session.queue.length) {
+    const spec = session.queue.shift();
+    return buildQuestion(session, spec.a, spec.b, spec.type);
+  }
   const tables = session.tables.length ? session.tables : [2,3,4,5,6,7,8,9,10,11,12];
+  /* Weak-fact drill: most questions come straight from the weak list. */
+  if (session.focusWeak) {
+    let weak = weakFacts(8).filter((f) => tables.includes(f.a) && !(session.recentKeys || []).includes(factKey(f.a, f.b)));
+    if (!weak.length) weak = weakFacts(8).filter((f) => tables.includes(f.a) && factKey(f.a, f.b) !== session.lastKey);
+    if (weak.length && Math.random() < 0.75) {
+      const f = pick(weak);
+      return buildQuestion(session, f.a, f.b, randomType());
+    }
+  }
   let chosen = null;
   for (let attempt = 0; attempt < 24; attempt++) {
     const a = pick(tables);
@@ -629,13 +724,7 @@ function nextQuestion(session) {
     chosen = weightedPick(candidates);
     if (factKey(chosen.a, chosen.b) !== session.lastKey) break;
   }
-  const { a, b } = chosen, product = a * b;
-  const roll = Math.random();
-  let type = "multiply", prompt = `${a} × ${b}`, answer = product, label = "Multiply";
-  if (roll >= 0.55 && roll < 0.8) { type = "divide"; prompt = `${product} ÷ ${a}`; answer = b; label = "Divide"; }
-  else if (roll >= 0.8) { type = "missing"; prompt = `${a} × ? = ${product}`; answer = b; label = "Missing number"; }
-  session.lastKey = factKey(a, b);
-  return { a, b, key: factKey(a, b), type, prompt, answer, label, startedAt: performance.now() };
+  return buildQuestion(session, chosen.a, chosen.b, randomType());
 }
 function recordFact(q, correct, ms) {
   const f = state.facts[q.key] || { seen: 0, correct: 0, wrong: 0, totalMs: 0, bestMs: null, lastWrongAt: null };
@@ -661,11 +750,15 @@ function startSession(cfg) {
   const mode = MODES.find((m) => m.id === cfg.mode);
   session = {
     mode: cfg.mode, title: mode.name, tables: [...cfg.tables], focusWeak: !!cfg.focusWeak,
-    difficulty: cfg.difficulty || "pro", round: 0, score: 0, correct: 0, answered: 0,
+    difficulty: cfg.difficulty || "rookie", round: 0, score: 0, correct: 0, answered: 0,
     streak: 0, bestStreak: 0, totalMs: 0, input: "", locked: false, lastKey: null,
     question: null, wrongFacts: [], startedAt: Date.now(), completed: false, place: null,
+    finished: false, genuineComplete: false, achievementComplete: false,
+    queue: cfg.mode === "soundcheck" ? buildSoundcheckQueue() : [],
+    pendingRequeue: [], requeuedKeys: [], feedbackTimer: null, feedbackPending: false,
+    feedbackDelayLeft: 0, feedbackEndsAt: 0, pauseStartedAt: 0, autoPaused: false,
     duration: cfg.mode === "studio" || cfg.mode === "arena" ? 60 : cfg.mode === "festival" ? 30 : null,
-    target: cfg.mode === "soundcheck" ? 20 : null, timer: null, deadline: null, remaining: null, paused: false,
+    target: cfg.mode === "soundcheck" ? 22 : null, timer: null, deadline: null, remaining: null, paused: false,
     opponents: cfg.mode === "arena"
       ? PERFORMERS.filter((x) => x.id !== state.performerId).slice(0, 3)
           .map((x) => ({ name: x.name, performerId: x.id, progress: 0, pace: 0 }))
@@ -689,13 +782,19 @@ function startTimer() {
   session.timer = setInterval(tickTimer, 100);
 }
 function stopTimer() { if (session && session.timer) { clearInterval(session.timer); session.timer = null; } }
+function teardownSession() {
+  if (!session) return;
+  stopTimer();
+  if (session.feedbackTimer) clearTimeout(session.feedbackTimer);
+  session = null;
+}
 function timeLeft() {
   if (!session || session.duration == null) return null;
   if (session.paused) return Math.max(0, session.remaining / 1000);
   return Math.max(0, (session.deadline - Date.now()) / 1000);
 }
 function tickTimer() {
-  if (!session || session.paused) return;
+  if (!session || session.paused || session.finished || session.duration == null) return;
   const left = timeLeft();
   if (session.mode === "arena") {
     session.opponents.forEach((o) => { o.progress += o.pace * 0.1 * (0.65 + Math.random() * 0.7); });
@@ -709,6 +808,7 @@ function tickTimer() {
 }
 function nextFestivalRound() {
   stopTimer();
+  session.awaitingRound = true;
   session.round++;
   session.tables = [...FESTIVAL_ROUNDS[session.round].tables];
   session.input = ""; session.locked = true;
@@ -746,7 +846,7 @@ function renderGame() {
   document.body.classList.add("playing");
   $("#tabbar").hidden = true;
   const sub = session.mode === "festival" ? FESTIVAL_ROUNDS[session.round].name
-    : session.mode === "soundcheck" ? "20-question diagnostic"
+    : session.mode === "soundcheck" ? "22-question diagnostic"
     : session.mode === "practice" ? (session.focusWeak ? "Weak-fact drill" : `Tables ${session.tables.join(", ")}`)
     : session.mode === "arena" ? `${session.difficulty[0].toUpperCase() + session.difficulty.slice(1)} rivals · tables ${session.tables.join(", ")}`
     : `Tables ${session.tables.join(", ")}`;
@@ -756,7 +856,7 @@ function renderGame() {
       <button class="btn small ghost" type="button" data-action="quit-session">${session.mode === "practice" ? "End session" : "Quit"}</button>
     </div>
     ${session.mode === "arena" ? `<section class="panel arena-board" id="arenaBoard" aria-label="Arena standings"></section>` : ""}
-    <div class="progress-track" aria-hidden="true"><div class="progress-fill cyan" id="timeBar" style="width:100%"></div></div>
+    <div class="progress-track time-track" aria-hidden="true"><div class="progress-fill cyan" id="timeBar" style="width:100%"></div></div>
     <div class="hud">
       <div class="hud-cell"><span>${session.duration ? "Time" : session.target ? "Question" : "Answered"}</span><b id="hudTime">—</b></div>
       <div class="hud-cell"><span>Score</span><b id="hudScore">0</b></div>
@@ -766,10 +866,11 @@ function renderGame() {
     <div class="energy-row"><span>Energy</span><div class="progress-track"><div class="progress-fill magenta" id="energyBar" style="width:18%"></div></div><span id="energyPct">18%</span></div>
     <section class="panel question-card" aria-label="Question">
       <p class="question-type" id="questionType">Multiply</p>
-      <p class="question" id="questionText">—</p>
+      <p class="question" id="questionText" aria-live="polite">—</p>
       <div class="answer-box" id="answerBox" aria-label="Your answer"></div>
       <p class="feedback" id="feedback" aria-live="polite"></p>
     </section>
+    ${state.totalAnswered < 15 ? `<p class="pad-hint">Just tap the numbers — answers send themselves.</p>` : ""}
     <div class="pad" role="group" aria-label="Number pad">
       ${[1,2,3,4,5,6,7,8,9].map((d) => `<button type="button" data-digit="${d}">${d}</button>`).join("")}
       <button type="button" class="pad-util" data-pad="clear">Clear</button>
@@ -808,14 +909,24 @@ function updateHud() {
   if (ePct) ePct.textContent = `${Math.round(energy)}%`;
 }
 function pressDigit(d) {
-  if (!session || session.locked || session.paused || !session.question) return;
+  if (!session || session.paused || !session.question) return;
+  if (session.locked) {
+    /* Untimed modes: tap to move on once she has read the correction. */
+    if (session.feedbackPending && !session.duration) advanceAfterFeedback();
+    return;
+  }
   if (session.input.length >= 4) return;
+  if (session.input === "" && String(d) === "0") return; /* leading zero is never an answer */
   session.input += String(d);
   const box = $("#answerBox"); if (box) box.textContent = session.input;
   if (session.input.length >= String(session.question.answer).length) checkAnswer();
 }
 function padAction(action) {
-  if (!session || session.locked || session.paused) return;
+  if (!session || session.paused) return;
+  if (session.locked) {
+    if (session.feedbackPending && !session.duration) advanceAfterFeedback();
+    return;
+  }
   session.input = action === "clear" ? "" : session.input.slice(0, -1);
   const box = $("#answerBox"); if (box) box.textContent = session.input;
 }
@@ -838,48 +949,131 @@ function checkAnswer() {
   } else {
     session.streak = 0; session.score = Math.max(0, session.score - 25);
     if (!session.wrongFacts.includes(q.key)) session.wrongFacts.push(q.key);
+    /* The missed fact returns 3–5 questions later (once per session;
+       Soundcheck caps re-asks so the diagnostic stays short). */
+    const requeueCap = session.mode === "soundcheck" ? 4 : 99;
+    if (!session.requeuedKeys.includes(q.key) && session.requeuedKeys.length < requeueCap) {
+      session.requeuedKeys.push(q.key);
+      session.pendingRequeue.push({ a: q.a, b: q.b, dueAnswered: session.answered + 3 + rand(3) });
+    }
     if (box) box.className = "answer-box wrong";
-    if (fb) { fb.textContent = `Not quite — ${q.a} × ${q.b} = ${q.a * q.b}.`; fb.className = "feedback wrong"; }
+    const product = q.a * q.b;
+    const correction = q.type === "divide" ? `${product} ÷ ${q.a} = ${q.b} (because ${q.a} × ${q.b} = ${product})`
+      : `${q.a} × ${q.b} = ${product}`;
+    if (fb) { fb.textContent = `Not quite — ${correction}.`; fb.className = "feedback wrong"; }
     sfx.wrong(); buzz([45, 35, 45]);
   }
   save(); updateHud(); renderArenaBoard();
-  setTimeout(() => {
-    if (!session) return;
-    if (session.target && session.answered >= session.target) finishSession(true);
-    else askQuestion();
-  }, correct ? 430 : 820);
+  session.feedbackPending = true;
+  const delay = correct ? 430 : 1600;
+  if (!correct && session.duration && !session.paused) {
+    /* Reading the correction must not cost race time. */
+    session.remaining = Math.max(0, session.deadline - Date.now());
+    stopTimer();
+    session.feedbackPausedClock = true;
+  }
+  scheduleFeedbackAdvance(delay);
+}
+function scheduleFeedbackAdvance(delay) {
+  if (!session) return;
+  if (session.feedbackTimer) clearTimeout(session.feedbackTimer);
+  session.feedbackDelayLeft = delay;
+  session.feedbackEndsAt = Date.now() + delay;
+  const mine = session;
+  session.feedbackTimer = setTimeout(() => { if (session === mine) advanceAfterFeedback(); }, delay);
+}
+function advanceAfterFeedback() {
+  if (!session || session.finished) return;
+  if (session.feedbackTimer) { clearTimeout(session.feedbackTimer); session.feedbackTimer = null; }
+  session.feedbackPending = false;
+  if (session.feedbackPausedClock) {
+    session.feedbackPausedClock = false;
+    if (session.duration && !session.paused) {
+      session.deadline = Date.now() + (session.remaining || 0);
+      session.timer = setInterval(tickTimer, 100);
+    }
+  }
+  if (session.target && session.answered >= session.target && !session.queue.length && !session.pendingRequeue.length) finishSession(true);
+  else askQuestion();
 }
 function pauseSession() {
-  if (!session || session.paused) return;
+  if (!session || session.paused || session.finished) return;
   session.paused = true;
-  if (session.duration) session.remaining = Math.max(0, session.deadline - Date.now());
+  session.pauseStartedAt = performance.now();
+  if (session.awaitingRound) return;
+  if (session.duration && !session.feedbackPausedClock) session.remaining = Math.max(0, session.deadline - Date.now());
   stopTimer();
+  if (session.feedbackTimer) {
+    clearTimeout(session.feedbackTimer); session.feedbackTimer = null;
+    session.feedbackDelayLeft = Math.max(60, session.feedbackEndsAt - Date.now());
+  }
 }
-function resumeSession() {
-  if (!session) return;
+function resumeSession(freshQuestion) {
+  if (!session || session.finished) return;
+  const wasPaused = session.paused;
   session.paused = false;
-  if (session.duration) {
-    session.deadline = Date.now() + (session.remaining || session.duration * 1000);
+  session.autoPaused = false;
+  if (session.awaitingRound) { session.pauseStartedAt = 0; return; }
+  if (session.duration && !session.feedbackPausedClock) {
+    session.deadline = Date.now() + (session.remaining != null ? session.remaining : session.duration * 1000);
+    stopTimer();
     session.timer = setInterval(tickTimer, 100);
   }
-  if (session.question) session.question.startedAt = performance.now();
+  if (session.feedbackPending) {
+    /* Question already answered: just finish showing the correction. */
+    scheduleFeedbackAdvance(session.feedbackDelayLeft || 600);
+  } else if (freshQuestion && wasPaused && session.question && !session.locked) {
+    /* No free thinking time from a pause: a fresh question on resume. */
+    askQuestion();
+  } else if (session.question && session.pauseStartedAt) {
+    session.question.startedAt += performance.now() - session.pauseStartedAt;
+  }
+  session.pauseStartedAt = 0;
+  updateHud();
 }
 
 function finishSession(completed) {
-  if (!session) return;
-  stopTimer();
+  if (!session || session.finished) return;
   const s = session;
+  s.finished = true;
+  stopTimer();
+  if (s.feedbackTimer) { clearTimeout(s.feedbackTimer); s.feedbackTimer = null; }
   s.completed = !!completed;
-  if (s.mode === "arena") s.place = arenaStandings().findIndex((r) => r.you) + 1;
+  /* Genuine completion = the session ran its full course. Practice is
+     open-ended, so it scales by answers instead of a finish line. */
+  s.genuineComplete = !!completed && (
+    (s.mode === "soundcheck" && s.answered >= s.target) ||
+    (s.mode === "festival") ||
+    ((s.mode === "arena" || s.mode === "studio") && s.duration != null));
+  s.achievementComplete = s.genuineComplete || (s.mode === "practice" && s.answered >= 10);
+  /* Placing only counts in a race run to the end. */
+  s.place = (s.mode === "arena" && s.genuineComplete)
+    ? arenaStandings().findIndex((r) => r.you) + 1 : null;
   const acc = s.answered ? s.correct / s.answered : 0;
-  const modeBonus = { arena: s.place === 1 ? 45 : s.place === 2 ? 28 : s.place === 3 ? 16 : 8,
-    festival: completed ? 40 : 10, studio: 12, soundcheck: 15, practice: 5 }[s.mode] || 0;
-  const coins = s.answered ? Math.max(3, Math.round(s.correct * 1.6 + acc * 18 + modeBonus)) : 0;
+  let completion;
+  if (s.genuineComplete) completion = 1;
+  else if (s.target) completion = clamp(s.answered / s.target, 0, 1);
+  else if (s.mode === "festival") completion = clamp((s.round + (s.duration ? 1 - timeLeft() / s.duration : 0)) / 3, 0, 1);
+  else completion = clamp(s.answered / 15, 0, 1);
+  s.completion = completion;
+  const modeBonus = { arena: s.genuineComplete ? (s.place === 1 ? 45 : s.place === 2 ? 28 : s.place === 3 ? 16 : 8) : 8,
+    festival: s.genuineComplete ? 40 : 10, studio: 12, soundcheck: 15, practice: 5 }[s.mode] || 0;
+  /* Bonuses scale with how much of the session was actually played, so
+     quitting after one answer pays almost nothing. */
+  const coins = s.answered
+    ? Math.max(1, Math.round(s.correct * 1.6 + (acc * 18 + modeBonus) * completion)) : 0;
   s.coinsEarned = coins;
+  if (!s.answered) {
+    /* Zero answers records nothing: no coins, streak, session or award. */
+    s.newAchievements = [];
+    save(); renderResults(s);
+    return;
+  }
   state.coins += coins;
-  state.best[s.mode] = Math.max(state.best[s.mode] || 0, s.score);
+  if (s.achievementComplete) state.best[s.mode] = Math.max(state.best[s.mode] || 0, s.score);
+  /* Daily streak needs a real day's play, not a single tap. */
   const today = todayKey();
-  if (state.daily.lastPlayedDate !== today) {
+  if (state.daily.lastPlayedDate !== today && state.daily.answered >= 5) {
     const yesterday = new Date(); yesterday.setDate(yesterday.getDate() - 1);
     const yKey = `${yesterday.getFullYear()}-${String(yesterday.getMonth() + 1).padStart(2, "0")}-${String(yesterday.getDate()).padStart(2, "0")}`;
     state.daily.streakDays = state.daily.lastPlayedDate === yKey ? state.daily.streakDays + 1 : 1;
@@ -896,7 +1090,10 @@ function finishSession(completed) {
   renderResults(s);
 }
 function resultHeadline(s) {
-  if (s.mode === "arena") return s.place === 1 ? "Arena winner" : `Placed ${s.place}${s.place === 2 ? "nd" : s.place === 3 ? "rd" : "th"}`;
+  if (s.mode === "arena") {
+    if (!s.genuineComplete) return "Arena ended early";
+    return s.place === 1 ? "Arena winner" : `Placed ${s.place}${s.place === 2 ? "nd" : s.place === 3 ? "rd" : "th"}`;
+  }
   if (s.mode === "soundcheck") return "Soundcheck complete";
   if (s.mode === "festival") return s.completed ? "Festival complete" : "Festival ended early";
   if (s.mode === "practice") return "Practice complete";
@@ -907,7 +1104,9 @@ function renderResults(s) {
   $("#tabbar").hidden = true;
   currentView = "results";
   const acc = s.answered ? Math.round(100 * s.correct / s.answered) : 0;
-  const stars = acc >= 92 && s.correct >= 18 ? 3 : acc >= 78 && s.correct >= 10 ? 2 : s.correct >= 4 ? 1 : 0;
+  let stars = acc >= 90 && s.correct >= 15 ? 3 : acc >= 75 && s.correct >= 8 ? 2 : s.correct >= 3 ? 1 : 0;
+  if (s.mode === "arena" && s.place === 1) stars = Math.max(stars, 2);
+  if (s.mode === "arena" && s.place === 2) stars = Math.max(stars, 1);
   const rehearse = s.wrongFacts.slice(0, 6).map((key) => { const [a, b] = key.split("x").map(Number); return `${a}×${b}=${a * b}`; });
   viewEl.innerHTML = `<div class="results">
     <section class="panel result-hero">
@@ -923,13 +1122,13 @@ function renderResults(s) {
         <div class="metric"><b>+${s.coinsEarned}</b><span>Coins</span></div>
       </div>
       <p class="empty">Best streak <strong>${s.bestStreak}</strong> · Coins now <strong>◉ ${state.coins}</strong>${s.place ? ` · Arena placing <strong>${s.place}</strong>` : ""}</p>
-      ${rehearse.length ? `<p style="margin-top:14px"><span class="chip magenta">Rehearse: ${rehearse.join(" · ")}</span></p>` : ""}
-      ${s.newAchievements && s.newAchievements.length ? `<p style="margin-top:12px"><span class="chip lime">Unlocked: ${s.newAchievements.map((a) => esc(a.name)).join(", ")}</span></p>` : ""}
-      <div class="modal-actions">
+      <div class="modal-actions result-actions">
         <button class="btn" type="button" data-nav="stats">View stats</button>
         <button class="btn primary" type="button" data-action="play-again">Play again</button>
       </div>
       <button class="btn ghost" type="button" data-nav="home" style="margin-top:10px">Back home</button>
+      ${rehearse.length ? `<p style="margin-top:14px"><span class="chip magenta wrap">Rehearse: ${rehearse.join(" · ")}</span></p>` : ""}
+      ${s.newAchievements && s.newAchievements.length ? `<p style="margin-top:12px"><span class="chip lime wrap">Unlocked: ${s.newAchievements.map((a) => esc(a.name)).join(", ")}</span></p>` : ""}
     </section></div>`;
   window.scrollTo({ top: 0 });
 }
@@ -967,12 +1166,12 @@ $("#soundToggle").addEventListener("click", () => {
 });
 document.addEventListener("click", (e) => {
   const close = e.target.closest("[data-close]");
-  if (close) { closeModal(); if (session && session.paused && currentView === "game") resumeSession(); return; }
+  if (close) { closeModal(); pendingBuy = null; if (session && session.paused && currentView === "game") resumeSession(true); return; }
   if (e.target.classList && e.target.classList.contains("modal-backdrop")) {
-    closeModal(); if (session && session.paused && currentView === "game") resumeSession(); return;
+    closeModal(); pendingBuy = null; if (session && session.paused && currentView === "game") resumeSession(true); return;
   }
   const nav = e.target.closest("[data-nav]");
-  if (nav) { sfx.click(); stopTimerSafe(); session = null; show(nav.dataset.nav); return; }
+  if (nav) { sfx.click(); teardownSession(); show(nav.dataset.nav); return; }
   const modeBtn = e.target.closest("[data-mode]");
   if (modeBtn) { sfx.click(); openSetup(modeBtn.dataset.mode); return; }
   const digit = e.target.closest("[data-digit]");
@@ -1029,31 +1228,42 @@ document.addEventListener("click", (e) => {
     state.daily.goal = onboardDraft.goal; state.profileCreated = true;
     save(); sfx.fanfare(); toast(`Welcome, ${state.stageName}.`); show("home");
   }
-  else if (action === "recommended") { const rec = recommendedMode(); openSetup(rec.mode, { focusWeak: rec.focusWeak }); }
+  else if (action === "recommended") {
+    const rec = recommendedMode();
+    if (rec.direct) startSession({ mode: "arena", tables: [3,4,6,7,8,9], difficulty: "rookie" });
+    else openSetup(rec.mode, { focusWeak: rec.focusWeak });
+  }
+  else if (action === "confirm-buy") confirmBuy();
+  else if (action === "resume-session") { closeModal(); resumeSession(true); }
   else if (action === "drill-weak") openSetup("practice", { focusWeak: true });
   else if (action === "start-session") {
     if (!setup.tables.length) { toast("Pick at least one table."); return; }
     startSession(setup);
   }
   else if (action === "quit-session") {
-    if (session && session.mode === "practice") finishSession(true);
-    else if (session && session.answered > 0) {
+    if (!session) return;
+    if (session.answered === 0) {
+      /* Nothing answered: record nothing, and stop every timer so the
+         next session starts clean. */
+      teardownSession(); show("play"); toast("No answers yet — nothing recorded.");
+    } else if (session.mode === "practice") finishSession(true);
+    else {
       pauseSession();
       openModal(`${modalHead(session.title, "Quit this session?")}
-        <p class="lede" style="margin-top:0">Your answers so far are saved to your stats. Coins and the result are awarded if you finish now.</p>
+        <p class="lede" style="margin-top:0">Your answers so far are saved to your stats. Coins scale with how much of the session you played, and Arena placing only counts if you race to the end.</p>
         <div class="modal-actions"><button class="btn ghost" type="button" data-close>Keep playing</button>
         <button class="btn primary" type="button" data-action="confirm-quit">Finish now</button></div>`, "Quit session");
-    } else { session = null; show("play"); }
+    }
   }
   else if (action === "confirm-quit") { closeModal(); if (session) { session.paused = false; finishSession(false); } }
   else if (action === "festival-next") {
-    session.locked = false; renderGame(); askQuestion();
+    session.awaitingRound = false; session.locked = false; renderGame(); askQuestion();
     session.duration = 30; startTimer();
   }
   else if (action === "play-again") {
     const mode = session ? session.mode : "studio";
     const cfg = session ? { mode, tables: session.mode === "festival" ? [2,3,4,5,10] : [...session.tables], focusWeak: session.focusWeak, difficulty: session.difficulty } : null;
-    session = null;
+    teardownSession();
     if (cfg) startSession(cfg); else show("play");
   }
   else if (action === "save-name") {
@@ -1075,11 +1285,10 @@ document.addEventListener("click", (e) => {
   }
   else if (action === "confirm-reset") {
     localStorage.removeItem(STORAGE_KEY); LEGACY_KEYS.forEach((k) => localStorage.removeItem(k));
-    state = defaultState(); onboardDraft = null; session = null;
+    state = defaultState(); onboardDraft = null; teardownSession();
     closeModal(); save(); syncSoundButton(); show("onboarding"); toast("Progress reset.");
   }
 });
-function stopTimerSafe() { if (session && session.timer) clearInterval(session.timer); }
 document.addEventListener("input", (e) => {
   if (e.target.id === "onboardName" && onboardDraft) onboardDraft.name = e.target.value;
 });
@@ -1088,7 +1297,7 @@ document.addEventListener("change", (e) => {
 });
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && $("#modalRoot").innerHTML) {
-    closeModal(); if (session && session.paused && currentView === "game") resumeSession(); return;
+    closeModal(); pendingBuy = null; if (session && session.paused && currentView === "game") resumeSession(true); return;
   }
   if (!session || currentView === "results" || $("#modalRoot").innerHTML) return;
   if (/^[0-9]$/.test(e.key)) pressDigit(e.key);
@@ -1096,10 +1305,24 @@ document.addEventListener("keydown", (e) => {
   else if (e.key === "Delete") padAction("clear");
 });
 
+/* Backgrounding (app switch, call, screen lock) pauses fairly: clock,
+   rivals and answer timing all freeze until she taps Resume. */
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState !== "hidden") return;
+  if (!session || session.finished || session.paused || currentView !== "game") return;
+  if ($("#modalRoot").innerHTML) return;
+  session.autoPaused = true;
+  pauseSession();
+  openModal(`${modalHead(session.title, "Paused")}
+    <p class="lede" style="margin-top:0">The clock stopped while you were away. Resume when you are ready — you will get a fresh question.</p>
+    <div class="modal-actions"><button class="btn primary" type="button" data-action="resume-session">Resume</button></div>`,
+    "Paused");
+});
+
 /* ---------------- Service worker + init ---------------- */
 if ("serviceWorker" in navigator) {
+  const hadController = !!navigator.serviceWorker.controller;
   window.addEventListener("load", () => {
-    const hadController = !!navigator.serviceWorker.controller;
     navigator.serviceWorker.register("sw.js").then((registration) => {
       registration.addEventListener("updatefound", () => {
         const worker = registration.installing;
@@ -1111,7 +1334,10 @@ if ("serviceWorker" in navigator) {
     }).catch(() => { /* offline support unavailable: game still plays */ });
     let reloading = false;
     navigator.serviceWorker.addEventListener("controllerchange", () => {
-      if (reloading) return; reloading = true; window.location.reload();
+      /* First install must never reload the page under her fingers;
+         only an update replacing an existing controller may. */
+      if (!hadController || reloading) return;
+      reloading = true; window.location.reload();
     });
   });
 }
@@ -1125,13 +1351,3 @@ $("#updateReload").addEventListener("click", () => {
 });
 save(); syncSoundButton();
 show(state.profileCreated ? "home" : "onboarding");
-
-/* Test hooks (used by automated verification; harmless in production). */
-window.__MM__ = {
-  version: 3,
-  getState: () => JSON.parse(JSON.stringify(state)),
-  getSession: () => session ? JSON.parse(JSON.stringify({ ...session, timer: undefined, question: session.question })) : null,
-  show, openSetup, startSession, finishSession,
-  answerCurrent: (value) => { if (session && session.question) { session.input = String(value == null ? session.question.answer : value); checkAnswer(); } },
-  setCoins: (n) => { state.coins = n; save(); }
-};
