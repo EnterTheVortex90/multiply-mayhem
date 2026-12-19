@@ -85,7 +85,7 @@ in full-screen standalone mode.
 | `app.js` | App screens, modes, adaptive engine, roster, stats, install handling |
 | `characters/` | Six optimised performer artworks (720px WebP, ~544KB total), cached offline |
 | `manifest.webmanifest` | PWA manifest (relative `start_url`/`scope`, maskable icon) |
-| `sw.js` | Service worker: versioned offline cache (`mm-v8`), network-first pages |
+| `sw.js` | Service worker: versioned offline cache (`mm-v9`), network-first pages |
 | `offline.html` | Fallback page if the very first load has no connection |
 | `icons/` | Original generated PNG icons (192, 512, maskable 512, Apple 180, favicons) |
 | `proof/`, `proof-v2/`, `proof-v3/` | Verification screenshots (not needed to run the game) |

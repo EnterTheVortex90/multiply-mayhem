@@ -2,7 +2,7 @@
    Versioned cache: bump CACHE_VERSION on every release so old files are
    cleaned up. Navigations are network-first so users are never trapped on
    an old version; static assets are cache-first for instant offline play. */
-const CACHE_VERSION = "mm-v8";
+const CACHE_VERSION = "mm-v9";
 const CORE_ASSETS = [
   ".",
   "index.html",

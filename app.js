@@ -1187,7 +1187,7 @@ function renderGame() {
       <div class="crowd-dots" id="crowdDots" aria-hidden="true">${"<i></i>".repeat(18)}</div>
     </section>
     ${session.mode === "arena" ? `<section class="panel arena-board" id="arenaBoard" aria-label="Arena standings"></section>` : ""}
-    <div class="progress-track time-track" aria-hidden="true"><div class="progress-fill cyan" id="timeBar" style="width:100%"></div></div>
+    ${session.duration ? `<div class="progress-track time-track" aria-hidden="true"><div class="progress-fill cyan" id="timeBar" style="width:100%"></div></div>` : ""}
     <div class="hud">
       <div class="hud-cell"><span>${session.duration ? "Time" : session.target ? "Question" : "Answered"}</span><b id="hudTime">—</b></div>
       <div class="hud-cell"><span>Score</span><b id="hudScore">0</b></div>

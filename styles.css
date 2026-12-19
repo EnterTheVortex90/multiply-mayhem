@@ -752,3 +752,122 @@ body.playing .app{padding-bottom:calc(16px + var(--safe-bottom))}
 .energy-row{grid-template-columns:96px 1fr 40px}
 .energy-row>span{white-space:nowrap}
 @media (max-width:640px){.onboard-hero{min-height:262px}}
+
+/* ===== UI polish pass (mm-v9) ===== */
+/* Stage strip: reaction copy stays on one line, never clips */
+.stage-copy strong,.stage-copy span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.3}
+@media (max-width:640px){.stage-copy{max-width:68%}}
+/* Arena board: bars start right after the names */
+.racer-name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media (min-width:641px){.racer{grid-template-columns:36px minmax(66px,88px) 1fr 38px}}
+@media (max-width:640px){.racer{grid-template-columns:30px 78px 1fr 32px;gap:8px}.racer-bust{width:28px;height:28px}}
+@media (max-width:480px) and (max-height:700px){.racer{grid-template-columns:22px 58px 1fr 30px;gap:6px}.racer-bust{width:20px;height:20px}}
+/* Modal actions: one line, primary gets the room it needs */
+.modal-actions .btn{white-space:nowrap}
+.modal .modal-actions .btn.ghost{flex:.82}
+.modal .modal-actions .btn.primary{flex:1.18}
+@media (max-width:640px){.modal-actions .btn{padding-left:10px;padding-right:10px;font-size:15px}}
+.modal-close{display:grid;place-items:center;padding:0}
+/* Page heads: chip/button align with the title block, stack on phones */
+.page-head{align-items:flex-start}
+.page-head>.chip{margin-top:8px}
+.page-head>.btn{margin-top:4px}
+@media (max-width:640px){
+  .page-head{flex-direction:column;gap:12px}
+  .page-head>.chip{margin-top:0}
+  .page-head>.btn{margin-top:0;width:100%}
+}
+/* Studio tabs: all three visible, no clipped "Frames" */
+@media (max-width:640px){
+  .gear-tabs{display:grid;grid-template-columns:repeat(3,1fr);overflow:visible}
+  .gear-tabs .gear-tab{padding:9px 4px;font-size:13.5px;white-space:nowrap;text-align:center}
+}
+/* Locked chip clears faces */
+.lock-chip{left:10px;right:auto}
+/* Odd final studio card fills its row instead of leaving a hole */
+@media (max-width:640px){.studio-card-grid>.studio-card:last-child:nth-child(odd){grid-column:1/-1}}
+/* Unlock celebration art: even light, no black left half */
+.celebration-art .hero-shade{background:linear-gradient(0deg,rgba(9,11,14,.55),transparent 45%)}
+/* Heatmap fits the phone, no sideways scroll */
+@media (max-width:640px){
+  .heatmap-wrap{overflow:visible}
+  .heatmap{min-width:0;grid-template-columns:22px repeat(11,1fr);gap:2px}
+  .heat-label{font-size:10px}
+}
+/* Settings goal choices: one even row */
+@media (max-width:640px){
+  .setting-row:has(.choice-row){flex-direction:column;align-items:stretch;gap:10px}
+  .setting-row .choice-row{display:grid;grid-template-columns:repeat(3,1fr)}
+  .setting-row .choice-row .choice{text-align:center;white-space:nowrap;padding:9px 4px}
+}
+/* Onboarding goal + setup choices: equal columns, no 2+1 wrap */
+.onboard .choice-row{display:grid;grid-template-columns:repeat(3,1fr)}
+.onboard .choice-row .choice{text-align:center;white-space:nowrap;padding:9px 4px;font-size:13.5px}
+.setup-group .choice-row{display:grid;grid-template-columns:repeat(3,1fr)}
+.setup-group .choice-row .choice{text-align:center;white-space:nowrap;padding:9px 2px;font-size:13px}
+/* Practice table picker: even grid, final chip fills the row */
+.table-picker{display:grid;grid-template-columns:repeat(6,1fr)}
+.table-chip{min-width:0;padding:10px 2px;text-align:center}
+.table-picker .table-chip:last-child{grid-column:span 2}
+/* Metric labels never wrap; tighter value/label rhythm */
+.metric span{white-space:nowrap}
+.metric b{line-height:1.1}
+.metric span{margin-top:3px}
+@media (max-width:640px){.metric-row .metric{padding:11px 9px}.metric-row .metric span{font-size:10px;letter-spacing:.05em}}
+/* Hero actions: even grid at every width */
+.hero-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));max-width:540px}
+.hero-actions .btn{white-space:nowrap;padding-left:10px;padding-right:10px}
+@media (max-width:640px){
+  .hero-actions{grid-template-columns:1fr 1fr;max-width:none}
+  .hero-actions .btn.primary{grid-column:1/-1}
+  .performer-card{min-height:0}
+}
+/* Performer copy: trait/rank wrap cleanly, dot rides the first line */
+.rank-line{align-items:flex-start}
+.rank-dot{flex:none;margin-top:7px}
+@media (max-width:640px){.performer-copy{max-width:72%}.performer-trait{font-size:14px}}
+/* Identity card copy readable over busy art */
+.identity-card .hero-shade{background:linear-gradient(90deg,rgba(9,11,14,.88) 0%,rgba(9,11,14,.55) 52%,transparent 82%),linear-gradient(0deg,rgba(9,11,14,.96) 0%,rgba(9,11,14,.72) 34%,transparent 62%)}
+/* Paired settings buttons equal width */
+.button-stack .btn{flex:1 1 140px}
+/* Onboarding scroll end: no dead slab under the sticky CTA */
+.onboard{padding-bottom:8px}
+/* Brand never wraps on small phones */
+.brand-text strong{white-space:nowrap}
+@media (max-width:640px){
+  .brand{gap:8px}
+  .brand-mark{width:38px;height:38px}
+  .brand-text strong{font-size:15.5px}
+  .coin-pill{padding:7px 10px}
+}
+/* Non-Arena modes use the tall phone: bigger strip/question/pad */
+@media (max-width:640px) and (min-height:760px){
+  .game-shell:not(:has(.arena-board)) .stage-strip{height:72px;margin-bottom:10px}
+  .game-shell:not(:has(.arena-board)) .stage-copy strong{font-size:15px}
+  .game-shell:not(:has(.arena-board)) .stage-copy span{font-size:13px}
+  .game-shell:not(:has(.arena-board)) .hud{margin-top:10px}
+  .game-shell:not(:has(.arena-board)) .hud-cell{padding:8px 4px}
+  .game-shell:not(:has(.arena-board)) .energy-row{margin:10px 0}
+  .game-shell:not(:has(.arena-board)) .question-card{padding:16px 12px 12px}
+  .game-shell:not(:has(.arena-board)) .question{font-size:46px;margin:4px 0 10px}
+  .game-shell:not(:has(.arena-board)) .answer-box{min-height:52px;font-size:32px}
+  .game-shell:not(:has(.arena-board)) .pad{gap:8px;margin-top:12px}
+  .game-shell:not(:has(.arena-board)) .pad button{min-height:58px;font-size:25px}
+}
+/* Small phone Arena: whole pad on screen even with safe-area insets */
+@media (max-width:480px) and (max-height:700px){
+  .stage-strip{height:34px}
+  .pad button{min-height:35px}
+  .energy-row{grid-template-columns:84px 1fr 34px}
+  .question-card{padding:4px 10px 3px}
+}
+/* Landscape/desktop game: pad stretches to the question card, energy label clears its bar */
+@media (max-height:520px) and (min-width:641px), (max-height:840px) and (min-width:900px){
+  .pad{align-self:stretch;grid-auto-rows:1fr}
+  .energy-row{grid-template-columns:112px 1fr 40px}
+  .racer{grid-template-columns:26px minmax(62px,84px) 1fr 34px}
+}
+
+.setup-group>.choice{padding:9px 16px;margin-top:10px}
+/* Onboarding has no tab bar: no tab-bar clearance slab at scroll end */
+body:has(.onboard) .app{padding-bottom:calc(18px + var(--safe-bottom))}
