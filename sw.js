@@ -2,7 +2,7 @@
    Versioned cache: bump CACHE_VERSION on every release so old files are
    cleaned up. Navigations are network-first so users are never trapped on
    an old version; static assets are cache-first for instant offline play. */
-const CACHE_VERSION = "mm-v3";
+const CACHE_VERSION = "mm-v4";
 const CORE_ASSETS = [
   ".",
   "index.html",
@@ -15,7 +15,13 @@ const CORE_ASSETS = [
   "icons/icon-maskable-512.png",
   "icons/apple-touch-icon.png",
   "icons/favicon-32.png",
-  "icons/favicon.ico"
+  "icons/favicon.ico",
+  "characters/kade.webp",
+  "characters/lyra.webp",
+  "characters/zola.webp",
+  "characters/dante.webp",
+  "characters/mira.webp",
+  "characters/soren.webp"
 ];
 
 self.addEventListener("install", (event) => {

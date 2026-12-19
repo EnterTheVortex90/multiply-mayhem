@@ -1,4 +1,4 @@
-/* Multiply Mayhem v2 — mature studio / gig-poster system. No external assets. */
+/* Multiply Mayhem v3 — mature studio system + premium performer roster. */
 :root{
   --bg:#0b0d10; --panel:#151a20; --panel2:#1a2028; --panel3:#202833;
   --line:#2a333f; --line2:#394554; --text:#f2f4f1; --muted:#a7b0ba; --faint:#7d8894;
@@ -273,26 +273,6 @@ body.playing .toast{bottom:22px}
 }
 body.reduced-motion *,body.reduced-motion *::before,body.reduced-motion *::after{animation-duration:.001s!important;transition-duration:.001s!important}
 
-/* 2.5D performer stage: perspective tilt + depth-layer parallax idle */
-.avatar-stage{perspective:720px}
-.avatar-svg{transform-origin:50% 86%;animation:avIdle 5.2s ease-in-out infinite alternate;will-change:transform}
-@keyframes avIdle{from{transform:rotateY(-6deg) rotateX(1deg) translateY(0)}to{transform:rotateY(3.5deg) rotateX(-1deg) translateY(-4px)}}
-.av-back{animation:avParBack 5.2s ease-in-out infinite alternate}
-.av-body{animation:avParBody 5.2s ease-in-out infinite alternate}
-.av-guitar{animation:avParGtr 5.2s ease-in-out infinite alternate}
-.av-front{animation:avParFront 5.2s ease-in-out infinite alternate}
-@keyframes avParBack{from{transform:translateX(-3px)}to{transform:translateX(3px)}}
-@keyframes avParBody{from{transform:translateX(-1px)}to{transform:translateX(1.5px)}}
-@keyframes avParGtr{from{transform:translate(1px,1px)}to{transform:translate(-1.5px,-2px)}}
-@keyframes avParFront{from{transform:translateX(2px)}to{transform:translateX(-2px)}}
-.onboard-hero{display:grid;grid-template-columns:minmax(0,1fr) 178px;gap:14px;align-items:center}
-.onboard-art svg{width:100%;height:auto;display:block}
-.result-art{width:132px;margin:2px auto 0}
-.result-art svg{width:100%;height:auto;display:block}
-.racer{grid-template-columns:40px 92px 1fr 42px}
-.racer-bust{width:38px;height:38px;border-radius:10px;overflow:hidden;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08)}
-.racer-bust svg{width:100%;height:100%;display:block}
-.racer-bust .avatar-svg{height:auto;animation:none;transform:translateY(-3px) scale(1.25);transform-origin:50% 0}
 
 /* Compact in-game layout: whole number pad visible at 390x844, no scroll */
 @media (max-width:640px){
@@ -334,7 +314,104 @@ body.reduced-motion *,body.reduced-motion *::before,body.reduced-motion *::after
 .identity-card{min-width:0}
 .identity-card .field input{min-width:0}
 
-.av-body{filter:drop-shadow(0 12px 12px rgba(0,0,0,.5))}
-.av-guitar{filter:drop-shadow(7px 9px 8px rgba(0,0,0,.5))}
-.av-front{filter:drop-shadow(0 5px 6px rgba(0,0,0,.4))}
-.racer-bust .av-layer{animation:none;filter:none}
+
+/* ===== v3 premium performer roster ===== */
+.performer-card,.onboard-hero,.identity-card,.result-art{--accent:var(--lime);--theme-a:var(--lime);--theme-b:var(--cyan)}
+.hero-shade{position:absolute;inset:0;z-index:1;pointer-events:none;background:
+  linear-gradient(90deg,rgba(9,11,14,.94) 0%,rgba(9,11,14,.82) 38%,rgba(9,11,14,.18) 68%,rgba(9,11,14,.05) 100%),
+  linear-gradient(0deg,rgba(9,11,14,.88),transparent 46%),
+  radial-gradient(420px 260px at 82% 18%,color-mix(in srgb,var(--theme-b) 22%,transparent),transparent 65%)}
+.performer-hero-img,.onboard-performer-img,.identity-performer-img,.result-performer-img{
+  position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:68% 14%;
+  animation:heroDrift 9s ease-in-out infinite alternate;will-change:transform}
+@keyframes heroDrift{from{transform:scale(1.02) translateX(0)}to{transform:scale(1.08) translateX(-1.2%)}}
+.performer-card{display:block;min-height:470px;padding:26px}
+.performer-card::before{display:none}
+.performer-copy{position:relative;z-index:2;max-width:56%}
+.performer-trait{color:color-mix(in srgb,var(--accent) 72%,white);font-weight:750;margin:10px 0 0}
+.performer-card .eyebrow{color:var(--accent)}
+.frame-neon{border-color:rgba(200,245,66,.75)!important;box-shadow:0 0 0 1px rgba(200,245,66,.35),0 18px 50px rgba(200,245,66,.14),var(--shadow)}
+.frame-chrome{border:2px solid #c7d0da!important;box-shadow:inset 0 0 0 1px rgba(255,255,255,.35),0 18px 50px rgba(147,197,253,.16),var(--shadow)}
+.frame-star{border:2px solid rgba(255,176,46,.85)!important;box-shadow:0 0 0 1px rgba(255,176,46,.3),0 18px 50px rgba(255,176,46,.18),var(--shadow)}
+.frame-prism{border:2px solid transparent!important;background:
+  linear-gradient(var(--panel),var(--panel)) padding-box,
+  conic-gradient(from 210deg,#ff4d8d,#ffb02e,#c8f542,#39d5e8,#a78bfa,#ff4d8d) border-box;
+  box-shadow:0 18px 50px rgba(167,139,250,.22),var(--shadow)}
+
+/* Onboarding character select */
+.onboard{max-width:920px}
+.onboard-hero{display:block;min-height:430px;padding:28px}
+.onboard-hero::before{display:none}
+.onboard-hero-copy{position:relative;z-index:2;max-width:52%}
+.onboard-performer-img{object-position:72% 12%}
+.performer-tag{display:flex;flex-direction:column;gap:2px;margin:22px 0 0}
+.performer-tag strong{font-size:26px;letter-spacing:-.03em;color:var(--accent)}
+.performer-tag span{color:var(--muted);font-weight:700}
+.roster-panel{margin-top:16px}
+.roster-strip{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.roster-choice{position:relative;overflow:hidden;padding:0;border-radius:16px;border:2px solid var(--line);background:#10141a;text-align:left;color:var(--text);transition:border-color .15s ease,transform .15s ease}
+.roster-choice:hover{transform:translateY(-2px)}
+.roster-choice[aria-pressed="true"]{border-color:var(--lime);box-shadow:0 0 0 3px rgba(200,245,66,.22),0 16px 36px rgba(0,0,0,.45)}
+.roster-choice-img{display:block;width:100%;aspect-ratio:3/3.7;object-fit:cover;object-position:50% 10%}
+.roster-choice-name,.roster-choice-trait{position:absolute;left:12px;z-index:2;text-shadow:0 2px 12px rgba(0,0,0,.9)}
+.roster-choice-name{bottom:30px;font-size:20px;font-weight:900;letter-spacing:-.02em}
+.roster-choice-trait{bottom:10px;color:#d5dbe2;font-size:12px;font-weight:750}
+.roster-choice::after{content:"";position:absolute;inset:auto 0 0;height:46%;background:linear-gradient(0deg,rgba(5,7,9,.92),transparent)}
+
+/* Studio roster / themes / frames */
+.identity-card{position:relative;min-height:560px;padding:22px;display:flex;align-items:flex-end}
+.identity-copy{position:relative;z-index:2;width:100%}
+.identity-performer-img{object-position:50% 10%}
+.identity-card .hero-shade{background:linear-gradient(0deg,rgba(9,11,14,.96) 0%,rgba(9,11,14,.72) 34%,transparent 62%)}
+.identity-card .field input{background:rgba(13,17,22,.92)}
+.studio-card-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+.studio-card-grid.roster-grid{grid-template-columns:repeat(3,1fr)}
+.studio-card{position:relative;overflow:hidden;text-align:left;padding:0 0 13px;border-radius:16px;border:2px solid var(--line);background:rgba(255,255,255,.025);display:flex;flex-direction:column;gap:5px;color:var(--text);transition:border-color .15s ease,transform .15s ease}
+.studio-card:hover{transform:translateY(-2px)}
+.studio-card[aria-pressed="true"]{border-color:var(--lime);background:rgba(200,245,66,.06);box-shadow:0 0 0 3px rgba(200,245,66,.16)}
+.studio-card strong,.studio-card-sub,.studio-card .gear-state{padding-inline:13px}
+.studio-card-sub{color:var(--muted);font-size:13px;line-height:1.35}
+.studio-card-art{position:relative;display:block;margin-bottom:7px}
+.studio-card-img{display:block;width:100%;aspect-ratio:3/3.55;object-fit:cover;object-position:50% 9%}
+.studio-card.is-locked .studio-card-img{filter:saturate(.72) brightness(.78)}
+.lock-chip{position:absolute;top:10px;right:10px;padding:5px 9px;border-radius:999px;background:rgba(8,10,13,.82);border:1px solid rgba(255,255,255,.22);font-size:11px;font-weight:900;letter-spacing:.08em;text-transform:uppercase}
+.theme-preview{position:relative;display:block;height:104px;overflow:hidden;background:linear-gradient(160deg,#12171f,#0b0d10)}
+.theme-preview i{position:absolute;top:-12px;width:52px;height:150px;filter:blur(1px);opacity:.85}
+.theme-preview i:first-child{left:18%;background:linear-gradient(180deg,var(--theme-a),transparent);transform:rotate(14deg)}
+.theme-preview i:last-child{right:18%;background:linear-gradient(180deg,var(--theme-b),transparent);transform:rotate(-14deg)}
+.theme-preview::after{content:"";position:absolute;left:0;right:0;bottom:0;height:26px;background:linear-gradient(0deg,rgba(255,255,255,.13),transparent);border-top:1px solid rgba(255,255,255,.14)}
+.frame-preview{display:grid;place-items:center;height:104px;background:radial-gradient(180px 110px at 50% 30%,rgba(57,213,232,.16),transparent 70%),#10141a;border-radius:0}
+.frame-preview span{display:grid;place-items:center;width:58px;height:58px;border-radius:16px;background:linear-gradient(145deg,#232c38,#11161c);font-size:28px;font-weight:950}
+.frame-preview.frame-neon{border:2px solid rgba(200,245,66,.8);box-shadow:inset 0 0 24px rgba(200,245,66,.14)}
+.frame-preview.frame-chrome{border:2px solid #c7d0da}
+.frame-preview.frame-star{border:2px solid rgba(255,176,46,.9)}
+.frame-preview.frame-prism{border:2px solid transparent;background:linear-gradient(#10141a,#10141a) padding-box,conic-gradient(from 210deg,#ff4d8d,#ffb02e,#c8f542,#39d5e8,#a78bfa,#ff4d8d) border-box}
+
+/* Arena + results portraits */
+.racer-bust-img{width:100%;height:100%;display:block;object-fit:cover;object-position:50% 7%}
+.result-art{position:relative;width:min(340px,100%);height:250px;margin:14px auto 4px;overflow:hidden;border-radius:18px;border:1px solid var(--line)}
+.result-performer-img{object-position:50% 12%}
+.result-art .hero-shade{background:linear-gradient(0deg,rgba(9,11,14,.72),transparent 52%)}
+
+@media (max-width:860px){
+  .identity-card{min-height:520px}
+}
+@media (max-width:640px){
+  .performer-card{min-height:440px;padding:21px}
+  .performer-copy{max-width:62%}
+  .performer-hero-img{object-position:74% 10%}
+  .hero-shade{background:linear-gradient(90deg,rgba(9,11,14,.95) 0%,rgba(9,11,14,.8) 46%,rgba(9,11,14,.14) 76%,rgba(9,11,14,.04) 100%),linear-gradient(0deg,rgba(9,11,14,.9),transparent 48%)}
+  .onboard-hero{min-height:400px;padding:21px}
+  .onboard-hero-copy{max-width:58%}
+  .onboard-performer-img{object-position:76% 9%}
+  .roster-strip{gap:9px}
+  .roster-choice-name{font-size:17px;left:9px}
+  .roster-choice-trait{left:9px;font-size:10.5px}
+  .studio-card-grid.roster-grid{grid-template-columns:repeat(2,1fr)}
+  .studio-card-grid{grid-template-columns:repeat(2,1fr)}
+  .identity-card{min-height:500px}
+}
+@media (max-width:390px){
+  .performer-copy{max-width:66%}
+  .hero-actions .btn{padding-left:12px;padding-right:12px}
+}

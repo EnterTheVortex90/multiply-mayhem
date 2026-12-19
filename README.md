@@ -1,20 +1,23 @@
 # Multiply Mayhem
 
 An original, studio-grade times-tables fluency app for ages 11–13. Build a
-performer identity, race rivals in the Arena, train in timed Studio Sessions,
-diagnose weak facts with a Soundcheck, take on the three-round Festival, or
-drill untimed in Garage Practice. Questions mix multiplication, division and
-missing numbers across the 2–12 tables and adapt toward facts that are missed
-or answered slowly. Coins buy outfits, guitars and extras in the Studio;
-rank, achievements, daily goal, per-table mastery and a fact heatmap track
-progress.
+performer from a premium six-character roster, race rival performers in the
+Arena, train in timed Studio Sessions, diagnose weak facts with a
+Soundcheck, take on the three-round Festival, or drill untimed in Garage
+Practice. Questions mix multiplication, division and missing numbers across
+the 2–12 tables and adapt toward facts that are missed or answered slowly.
+Three performers (Kade, Lyra, Zola) are included from the start; coins unlock
+Dante, Mira and Soren plus stage lighting themes and performer frames in the
+Studio. Rank, achievements, daily goal, per-table mastery and a fact
+heatmap track progress.
 
 It is a Progressive Web App (PWA): one static website that installs to the
 home screen on Android and iOS, plays full screen, and works offline after
 the first visit. No accounts, no adverts, no tracking, no external
 dependencies — progress is stored only on the device (localStorage), with
-export/import backup in **Settings**. Existing v1 progress (coins, avatar,
-stage name, owned gear, mastery, best scores) migrates automatically.
+export/import backup in **Settings**. Existing v1/v2 progress (coins, stage name, mastery, best scores, history)
+migrates automatically; previously owned wardrobe gear is refunded in coins
+at its original price and a starting performer is assigned.
 
 ## Modes
 
@@ -76,12 +79,14 @@ to show an automatic install prompt, so this manual step is required.
 | --- | --- |
 | `index.html` | App shell |
 | `styles.css` | Mature studio design system, portrait-first, reduced-motion aware |
-| `app.js` | App screens, modes, adaptive engine, avatar SVG, stats, install handling |
+| `app.js` | App screens, modes, adaptive engine, roster, stats, install handling |
+| `characters/` | Six optimised performer artworks (720px WebP, ~544KB total), cached offline |
 | `manifest.webmanifest` | PWA manifest (relative `start_url`/`scope`, maskable icon) |
-| `sw.js` | Service worker: versioned offline cache (`mm-v2`), network-first pages |
+| `sw.js` | Service worker: versioned offline cache (`mm-v4`), network-first pages |
 | `offline.html` | Fallback page if the very first load has no connection |
 | `icons/` | Original generated PNG icons (192, 512, maskable 512, Apple 180, favicons) |
-| `proof/`, `proof-v2/` | Verification screenshots (not needed to run the game) |
+| `proof/`, `proof-v2/`, `proof-v3/` | Verification screenshots (not needed to run the game) |
 
-Everything is original: code-drawn SVG performer, programmatically generated
-icon artwork, system fonts, no copied branding, names, artwork or layout.
+Everything is original: generated performer artwork in full age-appropriate
+stage outfits, programmatically generated icon artwork, system fonts, no
+copied branding, names, artwork or layout.

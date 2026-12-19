@@ -1,9 +1,10 @@
 "use strict";
-/* Multiply Mayhem v2 — original studio-grade times-tables fluency app.
-   No external assets or dependencies. Progress stays on this device. */
+/* Multiply Mayhem v3 — original studio-grade times-tables fluency app.
+   Premium performer roster artwork ships locally in characters/.
+   Progress stays on this device. */
 
-const STORAGE_KEY = "multiply-mayhem-v2";
-const LEGACY_KEY = "multiply-mayhem-v1";
+const STORAGE_KEY = "multiply-mayhem-v3";
+const LEGACY_KEYS = ["multiply-mayhem-v2", "multiply-mayhem-v1"];
 const $ = (sel, root) => (root || document).querySelector(sel);
 const $$ = (sel, root) => Array.from((root || document).querySelectorAll(sel));
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -13,51 +14,38 @@ const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
 const todayKey = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 const fmtMs = (ms) => ms == null || !isFinite(ms) ? "—" : `${(ms / 1000).toFixed(1)}s`;
 
-/* ---------------- Catalogue (ids preserved from v1 for migration) ---------------- */
-const SKINS = [
-  { id: "skin-1", name: "Porcelain", color: "#f2c9a4" }, { id: "skin-2", name: "Sand", color: "#e6b183" },
-  { id: "skin-3", name: "Honey", color: "#cf9257" }, { id: "skin-4", name: "Amber", color: "#b5763a" },
-  { id: "skin-5", name: "Bronze", color: "#8a5527" }, { id: "skin-6", name: "Deep", color: "#5f3a1e" }
+/* ---------------- Performer roster + Studio catalogue ---------------- */
+const PERFORMERS = [
+  { id: "kade", name: "Kade", trait: "Voltage green · precision player", img: "characters/kade.webp", accent: "#c8f542", cost: 0 },
+  { id: "lyra", name: "Lyra", trait: "Magenta storm · fearless lead", img: "characters/lyra.webp", accent: "#ff4d8d", cost: 0 },
+  { id: "zola", name: "Zola", trait: "Cyan current · rhythm ace", img: "characters/zola.webp", accent: "#39d5e8", cost: 0 },
+  { id: "dante", name: "Dante", trait: "Amber groove · cool under pressure", img: "characters/dante.webp", accent: "#ffb02e", cost: 350 },
+  { id: "mira", name: "Mira", trait: "Violet surge · headline energy", img: "characters/mira.webp", accent: "#a78bfa", cost: 550 },
+  { id: "soren", name: "Soren", trait: "Silver-blue · ice-cold accuracy", img: "characters/soren.webp", accent: "#93c5fd", cost: 800 }
 ];
-const HAIR_STYLES = [
-  { id: "hair-short", name: "Sharp Crop", cost: 0, glyph: "◠" },
-  { id: "hair-long", name: "Long Layers", cost: 60, glyph: "≋" },
-  { id: "hair-mohawk", name: "Mohawk", cost: 90, glyph: "▲" },
-  { id: "hair-bun", name: "Top Knot", cost: 50, glyph: "●" },
-  { id: "hair-curly", name: "Curls", cost: 70, glyph: "◎" },
-  { id: "hair-spiky", name: "Textured Spike", cost: 40, glyph: "✦" }
+const STAGE_THEMES = [
+  { id: "theme-studio", name: "Studio Lights", desc: "Lime and cyan house rig", cost: 0, a: "#c8f542", b: "#39d5e8" },
+  { id: "theme-magenta", name: "Magenta Heat", desc: "Pink spotlights, main-stage glow", cost: 180, a: "#ff4d8d", b: "#ff8a5c" },
+  { id: "theme-ultraviolet", name: "Ultraviolet", desc: "Deep violet arena wash", cost: 260, a: "#a78bfa", b: "#ff4d8d" },
+  { id: "theme-amber", name: "Amber Encore", desc: "Warm gold festival lights", cost: 320, a: "#ffb02e", b: "#ff7847" },
+  { id: "theme-ice", name: "Ice Blue", desc: "Cold silver-blue beams", cost: 420, a: "#93c5fd", b: "#39d5e8" }
 ];
-const HAIR_COLORS = [
-  { id: "hc-brown", name: "Brown", color: "#4a2f1d" }, { id: "hc-black", name: "Black", color: "#17181c" },
-  { id: "hc-blonde", name: "Blonde", color: "#d9b45b" }, { id: "hc-red", name: "Copper", color: "#c6502a" },
-  { id: "hc-pink", name: "Magenta", color: "#e83e8c" }, { id: "hc-blue", name: "Cobalt", color: "#2f6fed" },
-  { id: "hc-purple", name: "Violet", color: "#7c3aed" }, { id: "hc-teal", name: "Teal", color: "#0e9594" }
+const FRAMES = [
+  { id: "frame-none", name: "Clean Frame", desc: "No border, just the performer", cost: 0 },
+  { id: "frame-neon", name: "Neon Edge", desc: "Electric lime outline and glow", cost: 120 },
+  { id: "frame-chrome", name: "Chrome Plate", desc: "Polished silver stage frame", cost: 240 },
+  { id: "frame-star", name: "Headliner Gold", desc: "Gold frame for top billing", cost: 400 },
+  { id: "frame-prism", name: "Prism", desc: "Full-spectrum light frame", cost: 600 }
 ];
-const OUTFITS = [
-  { id: "out-tee", name: "Studio Tee", cost: 0, main: "#232a33", trim: "#c8f542", motif: "bolt" },
-  { id: "out-jacket", name: "Leather Jacket", cost: 120, main: "#15171b", trim: "#ff4d8d", motif: "zip" },
-  { id: "out-hoodie", name: "Tour Hoodie", cost: 80, main: "#173f3a", trim: "#e8f3ee", motif: "pocket" },
-  { id: "out-star", name: "Headliner Suit", cost: 200, main: "#2c1e5c", trim: "#ffb02e", motif: "star" },
-  { id: "out-flame", name: "Flame Shirt", cost: 150, main: "#571f16", trim: "#ffb02e", motif: "flame" },
-  { id: "out-denim", name: "Denim Jacket", cost: 100, main: "#21365e", trim: "#d9b45b", motif: "zip" }
-];
-const GUITARS = [
-  { id: "gtr-acoustic", name: "Starter Electric", cost: 0, body: "#a96f35", dark: "#6e451d", shape: "round" },
-  { id: "gtr-red", name: "Cherry Electric", cost: 140, body: "#c6283c", dark: "#701423", shape: "electric" },
-  { id: "gtr-teal", name: "Teal Electric", cost: 140, body: "#0e9594", dark: "#075e5d", shape: "electric" },
-  { id: "gtr-gold", name: "Gold Top", cost: 300, body: "#d9a92c", dark: "#8a6508", shape: "electric" },
-  { id: "gtr-purple", name: "Cosmic V", cost: 220, body: "#6d28d9", dark: "#3b1478", shape: "vee" },
-  { id: "gtr-pink", name: "Magenta Thunder", cost: 180, body: "#e83e8c", dark: "#8f1d52", shape: "electric" }
-];
-const ACCESSORIES = [
-  { id: "acc-none", name: "No Extra", cost: 0, glyph: "—" },
-  { id: "acc-star-glasses", name: "Mirror Shades", cost: 40, glyph: "▬" },
-  { id: "acc-cap", name: "Tour Cap", cost: 60, glyph: "∩" },
-  { id: "acc-phones", name: "Studio Headphones", cost: 90, glyph: "◉" },
-  { id: "acc-crown", name: "Headliner Chain", cost: 250, glyph: "◆" }
-];
-const ALL_ITEMS = [...HAIR_STYLES, ...OUTFITS, ...GUITARS, ...ACCESSORIES];
-const itemById = (id) => ALL_ITEMS.find((i) => i.id === id);
+/* v1/v2 wardrobe prices, used once to refund owned gear on migration. */
+const LEGACY_ITEM_COSTS = {
+  "hair-long": 60, "hair-mohawk": 90, "hair-bun": 50, "hair-curly": 70, "hair-spiky": 40,
+  "out-jacket": 120, "out-hoodie": 80, "out-star": 200, "out-flame": 150, "out-denim": 100,
+  "gtr-red": 140, "gtr-teal": 140, "gtr-gold": 300, "gtr-purple": 220, "gtr-pink": 180,
+  "acc-star-glasses": 40, "acc-cap": 60, "acc-phones": 90, "acc-crown": 250
+};
+const performerById = (id) => PERFORMERS.find((x) => x.id === id) || PERFORMERS[0];
+const themeById = (id) => STAGE_THEMES.find((x) => x.id === id) || STAGE_THEMES[0];
 const RANKS = [
   { min: 0, name: "Garage Rookie" }, { min: 60, name: "Session Player" },
   { min: 180, name: "Club Regular" }, { min: 400, name: "Arena Act" },
@@ -72,7 +60,7 @@ const ACHIEVEMENTS = [
   { id: "festival", name: "Festival Set", desc: "Complete all three Festival rounds", mark: "III" },
   { id: "sharp", name: "Sharp", desc: "90% accuracy in a 20+ question session", mark: "90%" },
   { id: "fast", name: "Fast Hands", desc: "Average under 2.5s in a 15+ question session", mark: "2.5s" },
-  { id: "collector", name: "Gear Collector", desc: "Own 10 wardrobe or gear items", mark: "10" }
+  { id: "collector", name: "Roster Collector", desc: "Unlock 8 performers, themes or frames", mark: "8" }
 ];
 const MODES = [
   { id: "arena", kicker: "Race · 60 seconds", name: "Arena", glyph: "A", featured: true,
@@ -90,9 +78,10 @@ const MODES = [
 /* ---------------- State + v1 migration ---------------- */
 function defaultState() {
   return {
-    version: 2, profileCreated: false, stageName: "Nova", coins: 60,
-    avatar: { skin: "skin-3", hairStyle: "hair-short", hairColor: "hc-brown", outfit: "out-tee", guitar: "gtr-acoustic", accessory: "acc-none" },
-    owned: ["hair-short", "out-tee", "gtr-acoustic", "acc-none"],
+    version: 3, profileCreated: false, stageName: "Nova", coins: 60,
+    performerId: "kade", ownedPerformers: ["kade", "lyra", "zola"],
+    stageTheme: "theme-studio", ownedThemes: ["theme-studio"],
+    frame: "frame-none", ownedFrames: ["frame-none"],
     gigs: {}, facts: {}, totalAnswered: 0, totalCorrect: 0, totalMs: 0,
     settings: { sound: true, haptics: true, reducedMotion: false },
     practiceTables: [2, 5, 10], sessions: [], achievements: [],
@@ -103,18 +92,35 @@ function defaultState() {
 function normaliseState(raw, migrated) {
   const base = defaultState();
   if (!raw || typeof raw !== "object") return base;
+  const isLegacy = migrated || (raw.version || 1) < 3 || !!raw.avatar;
+  const legacyRefund = isLegacy && Array.isArray(raw.owned)
+    ? raw.owned.reduce((sum, id) => sum + (LEGACY_ITEM_COSTS[id] || 0), 0) : 0;
+  const validIds = (list, catalogue, fallback) => {
+    const ids = Array.isArray(list) ? list.filter((id) => catalogue.some((x) => x.id === id)) : [];
+    return [...new Set([...fallback, ...ids])];
+  };
+  const ownedPerformers = validIds(raw.ownedPerformers, PERFORMERS, base.ownedPerformers);
+  const ownedThemes = validIds(raw.ownedThemes, STAGE_THEMES, base.ownedThemes);
+  const ownedFrames = validIds(raw.ownedFrames, FRAMES, base.ownedFrames);
   const s = {
-    ...base, ...raw, version: 2,
+    ...base, ...raw, version: 3,
     profileCreated: migrated ? true : !!raw.profileCreated,
-    avatar: { ...base.avatar, ...(raw.avatar || {}) },
+    coins: (Number(raw.coins) || 0) + legacyRefund,
+    performerId: ownedPerformers.includes(raw.performerId) ? raw.performerId : "kade",
+    ownedPerformers,
+    stageTheme: ownedThemes.includes(raw.stageTheme) ? raw.stageTheme : "theme-studio",
+    ownedThemes,
+    frame: ownedFrames.includes(raw.frame) ? raw.frame : "frame-none",
+    ownedFrames,
     settings: { ...base.settings, ...(raw.settings || {}) },
-    owned: Array.isArray(raw.owned) ? [...new Set([...base.owned, ...raw.owned])] : base.owned,
     gigs: raw.gigs || {}, facts: raw.facts || {}, best: raw.best || {},
     sessions: Array.isArray(raw.sessions) ? raw.sessions.slice(0, 30) : [],
     achievements: Array.isArray(raw.achievements) ? raw.achievements : [],
     practiceTables: Array.isArray(raw.practiceTables) && raw.practiceTables.length ? raw.practiceTables.filter((t) => t >= 2 && t <= 12) : base.practiceTables,
     daily: { ...base.daily, ...(raw.daily || {}) }
   };
+  delete s.avatar; delete s.owned;
+  if (legacyRefund) s.legacyGearRefund = legacyRefund;
   if (!s.totalMs && s.facts) s.totalMs = Object.values(s.facts).reduce((sum, f) => sum + (f.totalMs || 0), 0);
   if (s.daily.date !== todayKey()) { s.daily.date = todayKey(); s.daily.answered = 0; }
   return s;
@@ -122,13 +128,15 @@ function normaliseState(raw, migrated) {
 let state = loadState();
 function loadState() {
   try {
-    const raw2 = localStorage.getItem(STORAGE_KEY);
-    if (raw2) return normaliseState(JSON.parse(raw2), false);
-    const raw1 = localStorage.getItem(LEGACY_KEY);
-    if (raw1) {
-      const migrated = normaliseState(JSON.parse(raw1), true);
-      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(migrated)); } catch (e) { /* keep playing */ }
-      return migrated;
+    const raw3 = localStorage.getItem(STORAGE_KEY);
+    if (raw3) return normaliseState(JSON.parse(raw3), false);
+    for (const key of LEGACY_KEYS) {
+      const raw = localStorage.getItem(key);
+      if (raw) {
+        const migrated = normaliseState(JSON.parse(raw), true);
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(migrated)); } catch (e) { /* keep playing */ }
+        return migrated;
+      }
     }
   } catch (e) { /* fall through to fresh state */ }
   return defaultState();
@@ -178,229 +186,15 @@ function buzz(pattern) {
   if (userInteracted && state.settings.haptics && navigator.vibrate) { try { navigator.vibrate(pattern); } catch (e) { /* unsupported */ } }
 }
 
-/* ---------------- Performer artwork: original layered 2.5D SVG ----------------
-   Poster-style pseudo-3D: perspective stage, separated depth layers,
-   gradient-shaded face/hair/clothes/guitar, rim + key light, cast shadow
-   and floor reflection. No external assets; every customisation option
-   (skin, hair style/colour, outfit, guitar, accessory) stays visible.
-   Item ids are unchanged from v1 so saved progress migrates cleanly. */
-let avatarUid = 0;
-function avatarSVG(override) {
-  const a = { ...state.avatar, ...(override || {}) };
-  const skin = (SKINS.find((x) => x.id === a.skin) || SKINS[2]).color;
-  const hair = (HAIR_COLORS.find((x) => x.id === a.hairColor) || HAIR_COLORS[0]).color;
-  const outfit = OUTFITS.find((x) => x.id === a.outfit) || OUTFITS[0];
-  const guitar = GUITARS.find((x) => x.id === a.guitar) || GUITARS[0];
-  const u = `av${++avatarUid}`;
-  const shade = "rgba(8,10,14,.42)", hi = "rgba(255,255,255,.34)";
-
-  /* Hair silhouettes: angular, swept, nothing round or toy-like. */
-  let backHair = "", topHair = "";
-  if (a.hairStyle === "hair-long") {
-    backHair = `<path d="M96 52 L84 176 L104 190 L108 96 Z" fill="url(#${u}hair)"/>
-      <path d="M164 52 L178 172 L156 190 L152 96 Z" fill="url(#${u}hair)"/>
-      <path d="M92 70 L88 168 M170 70 L174 164" stroke="${hi}" stroke-width="3" fill="none" opacity=".5"/><path d="M100 80 L98 170 M162 80 L164 166" stroke="rgba(0,0,0,.35)" stroke-width="3" fill="none"/>`;
-    topHair = `<path d="M98 74 L100 40 L126 26 L156 34 L164 72 L150 52 L124 46 L106 58 Z" fill="url(#${u}hair)"/>`;
-  } else if (a.hairStyle === "hair-mohawk") {
-    topHair = `<path d="M118 58 L122 8 L134 2 L142 44 L146 62 L132 50 L120 64 Z" fill="url(#${u}hair)"/>
-      <path d="M126 48 L130 14" stroke="${hi}" stroke-width="3" opacity=".55"/>`;
-  } else if (a.hairStyle === "hair-bun") {
-    topHair = `<path d="M116 30 L130 12 L146 22 L144 40 L120 42 Z" fill="url(#${u}hair)"/>
-      <path d="M100 70 L104 42 L128 32 L154 40 L160 70 L146 52 L118 50 L104 62 Z" fill="url(#${u}hair)"/>`;
-  } else if (a.hairStyle === "hair-curly") {
-    topHair = `<path d="M96 72 L92 48 L106 34 L112 22 L128 30 L140 18 L150 32 L164 38 L162 58 L168 70 L150 56 L132 50 L112 54 L100 66 Z" fill="url(#${u}hair)"/>
-      <path d="M108 44 L120 34 M134 40 L146 32" stroke="${hi}" stroke-width="3" fill="none" opacity=".5"/>`;
-  } else if (a.hairStyle === "hair-spiky") {
-    topHair = `<path d="M98 72 L100 38 L114 52 L120 24 L132 46 L144 20 L150 48 L164 34 L160 72 L146 54 L120 50 L104 62 Z" fill="url(#${u}hair)"/>`;
-  } else {
-    topHair = `<path d="M98 74 L100 42 L122 28 L152 32 L164 58 L162 76 L148 54 L118 50 L104 64 Z" fill="url(#${u}hair)"/>
-      <path d="M108 46 L136 36 L156 46" stroke="${hi}" stroke-width="3.5" fill="none" opacity=".55"/>`;
-  }
-
-  /* Outfit motif on the inner shirt, above the guitar. */
-  let motif = "";
-  if (outfit.motif === "bolt") motif = `<path d="M138 142 L120 176 L132 176 L124 204 L150 164 L137 164 Z" fill="${outfit.trim}"/>`;
-  else if (outfit.motif === "star") motif = `<path d="M130 146 l8 17 18 2 -13 12 3 18 -16 -9 -16 9 3 -18 -13 -12 18 -2 Z" fill="${outfit.trim}"/>`;
-  else if (outfit.motif === "flame") motif = `<path d="M130 142 Q148 164 138 182 Q152 172 144 200 Q130 214 116 200 Q106 180 120 164 Q118 152 130 142Z" fill="${outfit.trim}"/>`;
-  else if (outfit.motif === "zip") motif = `<path d="M130 136 L130 208" stroke="${outfit.trim}" stroke-width="5"/><path d="M104 146 L124 164 M156 146 L136 164" stroke="${outfit.trim}" stroke-width="4" stroke-linecap="round"/>`;
-  else motif = `<path d="M112 186 h36 l-5 24 h-26Z" fill="${outfit.trim}" opacity=".85"/><path d="M108 140 q22 14 44 0" stroke="${outfit.trim}" stroke-width="5" fill="none" stroke-linecap="round"/>`;
-
-  /* Electric guitar bodies (starter included) with a darker offset edge
-     underneath so the body reads as a thick, glossy solid. */
-  let guitarBody = "", guitarEdge = "";
-  if (guitar.shape === "vee") {
-    guitarEdge = `<path d="M52 292 L118 216 L134 232 L96 306 L78 272 L62 308 Z" fill="${guitar.dark}" transform="translate(5 6)"/>`;
-    guitarBody = `<path d="M52 292 L118 216 L134 232 L96 306 L78 272 L62 308 Z" fill="url(#${u}gtr)"/>
-      <path d="M70 282 L112 232" stroke="${hi}" stroke-width="4" opacity=".6"/>`;
-  } else if (guitar.shape === "electric") {
-    guitarEdge = `<path d="M54 302 L44 266 L66 246 L56 220 L84 202 L114 200 L130 222 L150 202 L162 226 L146 250 L164 274 L142 302 L102 316 L68 312 Z" fill="${guitar.dark}" transform="translate(5 6)"/>`;
-    guitarBody = `<path d="M54 302 L44 266 L66 246 L56 220 L84 202 L114 200 L130 222 L150 202 L162 226 L146 250 L164 274 L142 302 L102 316 L68 312 Z" fill="url(#${u}gtr)"/>
-      <path d="M62 292 L54 266 L72 250" stroke="${hi}" stroke-width="5" fill="none" opacity=".55"/>`;
-  } else {
-    guitarEdge = `<path d="M56 300 L46 262 L70 244 L64 216 L92 202 L122 204 L136 226 L156 238 L148 266 L158 288 L128 310 L84 314 Z" fill="${guitar.dark}" transform="translate(5 6)"/>`;
-    guitarBody = `<path d="M56 300 L46 262 L70 244 L64 216 L92 202 L122 204 L136 226 L156 238 L148 266 L158 288 L128 310 L84 314 Z" fill="url(#${u}gtr)"/>
-      <path d="M64 290 L56 264 L74 250" stroke="${hi}" stroke-width="5" fill="none" opacity=".5"/>`;
-  }
-
-  let accessory = "";
-  if (a.accessory === "acc-star-glasses") accessory = `<path d="M100 76 L162 72 L156 92 L138 90 L131 82 L124 90 L104 92 Z" fill="#0d1117" stroke="#39d5e8" stroke-width="2.5"/>
-    <path d="M106 80 L124 86 M140 79 L154 84" stroke="rgba(57,213,232,.8)" stroke-width="3" stroke-linecap="round"/>`;
-  else if (a.accessory === "acc-cap") accessory = `<path d="M98 58 L106 34 L132 26 L156 36 L162 58 Z" fill="#141a21"/>
-    <path d="M158 54 L196 48 L202 60 L162 66 Z" fill="#c8f542"/><path d="M112 40 L150 38" stroke="#c8f542" stroke-width="6" stroke-linecap="round"/>`;
-  else if (a.accessory === "acc-phones") accessory = `<path d="M94 92 Q92 34 131 32 Q170 34 168 92" fill="none" stroke="#10151b" stroke-width="11" stroke-linecap="round"/>
-    <rect x="82" y="84" width="22" height="42" rx="8" fill="#10151b"/><rect x="158" y="84" width="22" height="42" rx="8" fill="#10151b"/>
-    <rect x="89" y="94" width="8" height="22" rx="4" fill="#c8f542"/><rect x="165" y="94" width="8" height="22" rx="4" fill="#c8f542"/>`;
-  else if (a.accessory === "acc-crown") accessory = `<path d="M108 132 Q130 158 152 132" fill="none" stroke="#ffb02e" stroke-width="5" stroke-linecap="round"/>
-    <path d="M130 150 l8 13 -8 13 -8 -13Z" fill="#ffb02e"/>`;
-
-  const face = a.accessory === "acc-star-glasses" ? "" :
-    `<path d="M106 72 L124 69 M156 72 L138 69" stroke="#191008" stroke-width="5" stroke-linecap="round"/>
-     <path d="M108 82 L122 81 M154 82 L140 81" stroke="#120d08" stroke-width="4.5" stroke-linecap="round"/>`;
-
-  return `<svg class="avatar-svg" viewBox="0 0 260 348" role="img" aria-label="${esc(state.stageName)}, your performer">
-    <defs>
-      <linearGradient id="${u}skin" x1="0" y1="0" x2="1" y2="0">
-        <stop offset="0" stop-color="${skin}"/><stop offset=".62" stop-color="${skin}"/>
-        <stop offset="1" stop-color="#000" stop-opacity=".38"/></linearGradient>
-      <linearGradient id="${u}hair" x1="0" y1="0" x2="1" y2="1">
-        <stop offset="0" stop-color="${hair}"/><stop offset=".55" stop-color="${hair}"/>
-        <stop offset="1" stop-color="#000" stop-opacity=".45"/></linearGradient>
-      <linearGradient id="${u}cloth" x1="0" y1="0" x2="1" y2="0">
-        <stop offset="0" stop-color="${outfit.main}"/><stop offset=".58" stop-color="${outfit.main}"/>
-        <stop offset="1" stop-color="#000" stop-opacity=".5"/></linearGradient>
-      <linearGradient id="${u}gtr" x1="0" y1="0" x2="1" y2="1">
-        <stop offset="0" stop-color="#fff" stop-opacity=".38"/><stop offset=".35" stop-color="${guitar.body}"/>
-        <stop offset="1" stop-color="${guitar.dark}"/></linearGradient>
-      <linearGradient id="${u}beamL" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0" stop-color="#ff4d8d" stop-opacity=".34"/><stop offset="1" stop-color="#ff4d8d" stop-opacity="0"/></linearGradient>
-      <linearGradient id="${u}beamR" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0" stop-color="#39d5e8" stop-opacity=".36"/><stop offset="1" stop-color="#39d5e8" stop-opacity="0"/></linearGradient>
-      <radialGradient id="${u}glow" cx=".5" cy=".38" r=".55">
-        <stop offset="0" stop-color="#39d5e8" stop-opacity=".26"/><stop offset="1" stop-color="#39d5e8" stop-opacity="0"/></radialGradient>
-    </defs>
-
-    <!-- depth layer: stage -->
-    <g class="av-layer av-back">
-      <rect x="6" y="6" width="248" height="336" rx="18" fill="url(#${u}glow)"/>
-      <polygon points="26,4 58,4 118,300 30,300" fill="url(#${u}beamL)"/>
-      <polygon points="202,4 234,4 232,300 146,300" fill="url(#${u}beamR)"/>
-      <g fill="rgba(255,255,255,.07)">
-        <rect x="18" y="196" width="12" height="104"/><rect x="36" y="160" width="12" height="140"/>
-        <rect x="212" y="176" width="12" height="124"/><rect x="230" y="214" width="12" height="86"/></g>
-      <polygon points="8,300 252,300 260,342 0,342" fill="rgba(10,14,18,.72)"/>
-      <path d="M8 300 L252 300 M30 318 L238 318 M54 300 L38 342 M130 300 L130 342 M206 300 L224 342"
-        stroke="rgba(57,213,232,.22)" stroke-width="2"/>
-      <ellipse cx="130" cy="324" rx="86" ry="13" fill="rgba(0,0,0,.55)"/>
-      <ellipse cx="130" cy="320" rx="58" ry="8" fill="rgba(200,245,66,.14)"/>
-    </g>
-
-    <!-- depth layer: performer -->
-    <g class="av-layer av-body">
-      ${backHair}
-      <!-- legs: wide confident stance, tapered trousers, boots -->
-      <path d="M104 214 L84 306 L108 310 L124 238 L136 238 L154 310 L178 306 L158 214 Z" fill="#141a21"/>
-      <path d="M158 214 L178 306" stroke="#39d5e8" stroke-width="3.5" opacity=".65"/>
-      <path d="M104 214 L84 306" stroke="#ff4d8d" stroke-width="3" opacity=".5"/>
-      <path d="M76 306 L112 310 L118 324 L68 324 Z" fill="#0b0f14"/>
-      <path d="M148 310 L184 306 L196 324 L144 324 Z" fill="#0b0f14"/>
-      <path d="M76 306 L112 310 M148 310 L184 306" stroke="${hi}" stroke-width="2.5" opacity=".5"/>
-      <!-- torso: broad shoulders, tapered waist, open jacket over inner shirt -->
-      <path d="M78 132 L104 118 L156 118 L184 134 L172 224 L90 224 Z" fill="url(#${u}cloth)"/>
-      <path d="M112 122 L130 150 L148 122 L154 224 L106 224 Z" fill="#10141a"/>
-      <path d="M104 118 L130 150 L112 224 L90 224 L78 132 Z" fill="url(#${u}cloth)" opacity=".92"/>
-      <path d="M156 118 L130 150 L148 224 L172 224 L184 134 Z" fill="${shade}"/>
-      <path d="M104 118 L130 150 M156 118 L130 150" stroke="${outfit.trim}" stroke-width="4" fill="none"/>
-      <path d="M184 134 L172 224" stroke="#39d5e8" stroke-width="3.5" opacity=".7"/>
-      <path d="M78 132 L90 224" stroke="#ff4d8d" stroke-width="3" opacity=".55"/>
-      ${motif}
-      <path d="M96 150 L102 216 M164 150 L158 216" stroke="rgba(0,0,0,.35)" stroke-width="3" fill="none"/>
-      <path d="M90 224 L172 224" stroke="rgba(255,255,255,.16)" stroke-width="3"/>
-      <path d="M108 244 L100 300 M152 244 L162 300" stroke="rgba(255,255,255,.13)" stroke-width="3" fill="none"/>
-      <!-- guitar strap -->
-      <path d="M100 124 L158 214" stroke="#0d1117" stroke-width="13"/>
-      <path d="M100 124 L158 214" stroke="${outfit.trim}" stroke-width="3" opacity=".8"/>
-    </g>
-
-    <!-- depth layer: guitar, held diagonally across the body -->
-    <g class="av-layer av-guitar">
-      <polygon points="126,226 226,124 238,136 142,240" fill="#2c1c10"/>
-      <polygon points="126,226 226,124 231,130 136,234" fill="#4a3018"/>
-      <path d="M150 208 L162 220 M172 186 L184 198 M194 164 L206 176" stroke="rgba(255,255,255,.55)" stroke-width="3"/>
-      <path d="M224 122 L250 104 L256 122 L240 140 Z" fill="${guitar.dark}"/>
-      <circle cx="240" cy="116" r="3.5" fill="#d8dee6"/><circle cx="248" cy="124" r="3.5" fill="#d8dee6"/>
-      ${guitarEdge}${guitarBody}
-      <rect x="86" y="252" width="34" height="10" rx="3" transform="rotate(-38 103 257)" fill="#10141a"/>
-      <rect x="98" y="272" width="30" height="8" rx="3" transform="rotate(-38 113 276)" fill="#10141a"/>
-      <circle cx="76" cy="292" r="4.5" fill="#10141a"/><circle cx="94" cy="300" r="4.5" fill="#10141a"/>
-      <path d="M70 286 L244 118 M78 294 L248 128" stroke="rgba(242,244,241,.75)" stroke-width="1.7"/>
-    </g>
-
-    <!-- depth layer: arms + head, closest to viewer -->
-    <g class="av-layer av-front">
-      <path d="M84 136 L56 190 L84 232" fill="none" stroke="url(#${u}cloth)" stroke-width="25" stroke-linecap="round" stroke-linejoin="round"/>
-      <path d="M62 196 L84 232" fill="none" stroke="url(#${u}skin)" stroke-width="17" stroke-linecap="round"/>
-      <path d="M178 138 L208 168 L202 150" fill="none" stroke="url(#${u}cloth)" stroke-width="25" stroke-linecap="round" stroke-linejoin="round"/>
-      <path d="M206 164 L202 148" fill="none" stroke="url(#${u}skin)" stroke-width="16" stroke-linecap="round"/>
-      <path d="M84 136 L56 190" fill="none" stroke="#ff4d8d" stroke-width="3" opacity=".55"/>
-      <path d="M178 138 L208 168" fill="none" stroke="#39d5e8" stroke-width="3.5" opacity=".7"/>
-      <path d="M76 224 L94 220 L98 234 L84 242 L72 236 Z" fill="url(#${u}skin)"/><path d="M82 238 L88 228 M90 240 L94 230" stroke="rgba(20,12,6,.45)" stroke-width="2.5"/>
-      <path d="M192 138 L210 146 L206 162 L188 156 Z" fill="url(#${u}skin)"/>
-      <!-- neck + angular jaw, side-plane shading -->
-      <path d="M118 100 L142 100 L144 126 L116 126 Z" fill="url(#${u}skin)"/>
-      <path d="M130 100 L142 100 L144 126 L130 126 Z" fill="rgba(8,10,14,.22)"/>
-      <path d="M100 52 L160 52 L156 92 L142 112 L130 118 L116 110 L102 90 Z" fill="url(#${u}skin)"/>
-      <path d="M130 52 L160 52 L156 92 L142 112 L130 118 Z" fill="rgba(8,10,14,.18)"/>
-      <path d="M100 52 L102 90 L116 110" fill="none" stroke="#ff4d8d" stroke-width="3" opacity=".55"/>
-      <path d="M160 52 L156 92 L142 112" fill="none" stroke="#39d5e8" stroke-width="3" opacity=".7"/>
-      <path d="M131 84 L128 96 L134 98" fill="none" stroke="rgba(20,12,6,.55)" stroke-width="3" stroke-linecap="round"/>
-      <path d="M118 105 L140 103" stroke="#4a2413" stroke-width="4" stroke-linecap="round"/>
-      ${face}
-      ${topHair}
-      ${accessory}
-    </g>
-  </svg>`;
+/* ---------------- Performer artwork (premium roster) ---------------- */
+const currentPerformer = () => performerById(state.performerId);
+const currentTheme = () => themeById(state.stageTheme);
+function performerImg(performer, cls, eager) {
+  return `<img class="${cls || "performer-img"}" src="${performer.img}" alt="${esc(performer.name)}, rock performer with electric guitar" ${eager ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async">`;
 }
-
-/* Rival busts for Arena standings: same 2.5D treatment at chip size. */
-const RIVALS = [
-  { name: "Milo", skin: "#e6b183", hair: "#17181c", outfit: "#173f3a", trim: "#39d5e8", style: "spiky" },
-  { name: "Juno", skin: "#8a5527", hair: "#e83e8c", outfit: "#2c1e5c", trim: "#ffb02e", style: "long" },
-  { name: "Vex", skin: "#f2c9a4", hair: "#0e9594", outfit: "#571f16", trim: "#ff4d8d", style: "mohawk" }
-];
-function rivalSVG(rival) {
-  const r = rival || RIVALS[0];
-  const u = `rv${++avatarUid}`;
-  const hairShape = r.style === "mohawk"
-    ? `<path d="M42 30 L46 4 L54 2 L58 26 L50 20 Z" fill="url(#${u}h)"/>`
-    : r.style === "long"
-      ? `<path d="M30 34 L28 74 L40 78 L40 40 Z M70 34 L74 72 L62 78 L62 40 Z" fill="url(#${u}h)"/>
-         <path d="M31 36 L36 16 L52 12 L66 18 L69 36 L58 26 L42 28 Z" fill="url(#${u}h)"/>`
-      : `<path d="M30 36 L34 14 L44 24 L50 8 L56 24 L66 14 L68 36 L58 26 L40 28 Z" fill="url(#${u}h)"/>`;
-  return `<svg class="rival-svg" viewBox="0 0 100 100" role="img" aria-label="${esc(r.name)}, rival performer">
-    <defs>
-      <linearGradient id="${u}s" x1="0" y1="0" x2="1" y2="0">
-        <stop offset="0" stop-color="${r.skin}"/><stop offset="1" stop-color="#000" stop-opacity=".4"/></linearGradient>
-      <linearGradient id="${u}h" x1="0" y1="0" x2="1" y2="1">
-        <stop offset="0" stop-color="${r.hair}"/><stop offset="1" stop-color="#000" stop-opacity=".45"/></linearGradient>
-      <linearGradient id="${u}c" x1="0" y1="0" x2="1" y2="0">
-        <stop offset="0" stop-color="${r.outfit}"/><stop offset="1" stop-color="#000" stop-opacity=".5"/></linearGradient>
-    </defs>
-    <rect x="2" y="2" width="96" height="96" rx="14" fill="rgba(57,213,232,.1)"/>
-    <polygon points="6,2 22,2 44,98 10,98" fill="rgba(255,77,141,.16)"/>
-    <polygon points="78,2 94,2 92,98 58,98" fill="rgba(57,213,232,.18)"/>
-    <path d="M22 98 L30 66 L44 58 L58 58 L72 68 L80 98 Z" fill="url(#${u}c)"/>
-    <path d="M44 58 L51 72 L58 58 L60 98 L42 98 Z" fill="#10141a"/>
-    <path d="M44 58 L51 72 M58 58 L51 72" stroke="${r.trim}" stroke-width="3" fill="none"/>
-    <polygon points="58,88 92,52 97,58 66,94" fill="#2c1c10"/>
-    <path d="M34 88 Q30 74 44 72 Q56 72 54 86 Q52 98 40 97 Q34 96 34 88Z" fill="${r.trim}"/>
-    <path d="M44 50 L58 50 L59 62 L43 62 Z" fill="url(#${u}s)"/>
-    <path d="M32 26 L68 26 L65 48 L56 58 L50 60 L42 56 L34 46 Z" fill="url(#${u}s)"/>
-    <path d="M50 26 L68 26 L65 48 L56 58 L50 60 Z" fill="rgba(8,10,14,.4)"/>
-    <path d="M38 40 L46 39 M62 40 L54 39" stroke="#120d08" stroke-width="3.5" stroke-linecap="round"/>
-    <path d="M43 52 L57 51" stroke="#4a2413" stroke-width="3" stroke-linecap="round"/>
-    ${hairShape}
-    <path d="M68 26 L65 48" stroke="#39d5e8" stroke-width="2.5" opacity=".75"/>
-  </svg>`;
+function heroStyle(theme) {
+  const t = theme || currentTheme();
+  return `--theme-a:${t.a};--theme-b:${t.b}`;
 }
 
 /* ---------------- Facts, mastery, recommendations ---------------- */
@@ -446,7 +240,7 @@ function unlockAchievements(session) {
   grant("festival", !!session && session.mode === "festival" && session.completed);
   grant("sharp", !!session && session.answered >= 20 && session.correct / session.answered >= 0.9);
   grant("fast", !!session && session.answered >= 15 && session.totalMs / session.answered < 2500);
-  grant("collector", state.owned.length >= 10);
+  grant("collector", (state.ownedPerformers.length + state.ownedThemes.length + state.ownedFrames.length) >= 8);
   return newly.filter(Boolean);
 }
 
@@ -482,32 +276,40 @@ function modalHead(eyebrow, title) {
 /* ---------------- Onboarding ---------------- */
 let onboardDraft = null;
 function renderOnboarding() {
-  if (!onboardDraft) onboardDraft = { name: state.stageName || "Nova", skin: state.avatar.skin, hairStyle: "hair-short", hairColor: state.avatar.hairColor, goal: 30 };
+  if (!onboardDraft) onboardDraft = { name: state.stageName || "Nova", performerId: state.performerId || "kade", goal: 30 };
   const d = onboardDraft;
+  const perf = performerById(d.performerId);
   viewEl.innerHTML = `<div class="onboard">
-    <section class="panel onboard-hero">
+    <section class="panel onboard-hero frame-${esc(state.frame.replace("frame-",""))}" style="${heroStyle()};--accent:${perf.accent}">
+      ${performerImg(perf, "onboard-performer-img", true)}
+      <div class="hero-shade" aria-hidden="true"></div>
       <div class="onboard-hero-copy">
         <p class="eyebrow">Multiply Mayhem</p>
-        <h1>Build your performer.<br>Own the tables.</h1>
-        <p class="lede">Timed sessions, arena races and adaptive drills for ages 11–13. Set up your profile once — progress saves on this device and works offline.</p>
+        <h1>Choose your<br>performer.</h1>
+        <p class="lede">Timed sessions, arena races and adaptive drills for ages 11–13. Progress saves on this device and works offline.</p>
+        <p class="performer-tag"><strong>${esc(perf.name)}</strong><span>${esc(perf.trait)}</span></p>
       </div>
-      <div class="avatar-stage onboard-art" aria-hidden="true">${avatarSVG({ skin: d.skin, hairStyle: d.hairStyle, hairColor: d.hairColor })}</div>
+    </section>
+    <section class="panel mini-panel roster-panel">
+      <div class="mini-panel-head"><h3>Starting roster</h3><span class="chip lime">3 performers included</span></div>
+      <div class="roster-strip" role="group" aria-label="Choose your performer">
+        ${PERFORMERS.filter((x) => x.cost === 0).map((x) => `
+          <button type="button" class="roster-choice" data-onboard-performer="${x.id}" aria-pressed="${d.performerId === x.id}" aria-label="Choose ${esc(x.name)}">
+            ${performerImg(x, "roster-choice-img")}
+            <span class="roster-choice-name">${esc(x.name)}</span>
+            <span class="roster-choice-trait">${esc(x.trait.split("·")[0].trim())}</span>
+          </button>`).join("")}
+      </div>
+      <p class="lede" style="font-size:14px">Three more performers, stage themes and frames unlock with coins in the Studio.</p>
     </section>
     <div class="onboard-grid">
       <section class="panel mini-panel">
         <div class="field"><label for="onboardName">Stage name</label>
           <input id="onboardName" type="text" maxlength="18" value="${esc(d.name)}" autocomplete="off"></div>
-        <div class="field" style="margin-top:18px"><label>Daily goal</label>
-          <div class="choice-row">${[20, 30, 50].map((g) => `<button type="button" class="choice" data-onboard-goal="${g}" aria-pressed="${d.goal === g}">${g} answers</button>`).join("")}</div></div>
-        <div class="field" style="margin-top:18px"><label>Skin tone</label>
-          <div class="swatches">${SKINS.map((s) => `<button type="button" class="swatch" data-onboard-skin="${s.id}" style="background:${s.color}" aria-pressed="${d.skin === s.id}" aria-label="${s.name}"></button>`).join("")}</div></div>
       </section>
       <section class="panel mini-panel">
-        <div class="field"><label>Hair style</label>
-          <div class="choice-row">${HAIR_STYLES.filter((h) => h.cost === 0 || h.id === "hair-spiky").map((h) => `<button type="button" class="choice" data-onboard-hair="${h.id}" aria-pressed="${d.hairStyle === h.id}">${h.name}</button>`).join("")}</div></div>
-        <div class="field" style="margin-top:18px"><label>Hair colour</label>
-          <div class="swatches">${HAIR_COLORS.map((h) => `<button type="button" class="swatch" data-onboard-haircolor="${h.id}" style="background:${h.color}" aria-pressed="${d.hairColor === h.id}" aria-label="${h.name}"></button>`).join("")}</div></div>
-        <p class="lede" style="font-size:14px">More outfits, guitars and gear unlock with coins in the Studio.</p>
+        <div class="field"><label>Daily goal</label>
+          <div class="choice-row">${[20, 30, 50].map((g) => `<button type="button" class="choice" data-onboard-goal="${g}" aria-pressed="${d.goal === g}">${g} answers</button>`).join("")}</div></div>
       </section>
     </div>
     <button class="btn primary" type="button" data-action="create-profile" style="width:100%;margin-top:16px;min-height:54px;font-size:17px">Create profile and enter</button>
@@ -523,13 +325,17 @@ function recentHTML() {
 }
 function renderHome() {
   const r = rankInfo(), rec = recommendedMode(), weak = weakFacts(6);
+  const perf = currentPerformer();
   const dailyPct = clamp(Math.round(100 * state.daily.answered / state.daily.goal), 0, 100);
   viewEl.innerHTML = `<div class="home-grid">
-    <section class="panel performer-card" aria-label="Performer profile">
+    <section class="panel performer-card frame-${esc(state.frame.replace("frame-",""))}" style="${heroStyle()};--accent:${perf.accent}" aria-label="Performer profile">
+      ${performerImg(perf, "performer-hero-img", true)}
+      <div class="hero-shade" aria-hidden="true"></div>
       <div class="performer-copy">
-        <p class="eyebrow">Performer</p>
+        <p class="eyebrow">Performer · ${esc(perf.name)}</p>
         <h1 class="stage-name">${esc(state.stageName)}</h1>
         <p class="rank-line"><span class="rank-dot"></span>${esc(r.current.name)}${state.daily.streakDays ? ` · ${state.daily.streakDays}-day streak` : ""}</p>
+        <p class="performer-trait">${esc(perf.trait)}</p>
         <div class="rank-progress">
           <div class="labels"><span>${state.totalCorrect} correct</span><span>${r.next ? `${r.next.min - state.totalCorrect} to ${esc(r.next.name)}` : "Top rank"}</span></div>
           <div class="progress-track"><div class="progress-fill" style="width:${r.pct}%"></div></div>
@@ -540,7 +346,6 @@ function renderHome() {
           <button class="btn ghost" type="button" data-nav="studio">Studio</button>
         </div>
       </div>
-      <div class="performer-art avatar-stage">${avatarSVG()}</div>
     </section>
     <div class="side-stack">
       <section class="panel recommend">
@@ -617,64 +422,80 @@ function openSetup(modeId, preset) {
     </div>`, `${mode.name} setup`);
 }
 
-/* ---------------- Studio (wardrobe / gear) ---------------- */
-let studioTab = "outfit";
-const STUDIO_TABS = [
-  ["outfit", "Outfits"], ["guitar", "Guitars"], ["hairStyle", "Hair"], ["hairColor", "Hair colour"],
-  ["skin", "Skin tone"], ["accessory", "Extras"]
-];
-function gearPreview(kind, item) {
-  if (kind === "skin" || kind === "hairColor") return `<span class="gear-swatch" style="background:${item.color}"></span>`;
-  if (kind === "outfit") return `<span class="gear-swatch" style="background:linear-gradient(135deg,${item.main} 62%,${item.trim} 62%)"></span>`;
-  if (kind === "guitar") return `<svg width="56" height="42" viewBox="0 0 56 42" aria-hidden="true"><polygon points="24,26 48,6 52,10 30,30" fill="#2c1c10"/><path d="M6 36 Q2 24 13 20 Q10 11 20 10 Q29 9 30 17 L37 13 Q42 18 37 24 Q44 30 36 36 Q24 42 12 40 Q7 39 6 36Z" fill="${item.body}"/><path d="M9 33 Q7 25 14 21" stroke="rgba(255,255,255,.5)" stroke-width="2.5" fill="none"/><rect x="16" y="24" width="12" height="4" rx="1.5" transform="rotate(-32 22 26)" fill="#10141a"/></svg>`;
-  return `<span aria-hidden="true">${esc(item.glyph || "◆")}</span>`;
+/* ---------------- Studio (roster, themes, frames) ---------------- */
+let studioTab = "performers";
+const STUDIO_TABS = [["performers", "Performers"], ["themes", "Stage themes"], ["frames", "Frames"]];
+function studioCatalogue(kind) {
+  return { performers: PERFORMERS, themes: STAGE_THEMES, frames: FRAMES }[kind];
 }
-function gearItems(kind) {
-  return { outfit: OUTFITS, guitar: GUITARS, hairStyle: HAIR_STYLES, hairColor: HAIR_COLORS, skin: SKINS, accessory: ACCESSORIES }[kind];
+function studioOwned(kind) {
+  return { performers: state.ownedPerformers, themes: state.ownedThemes, frames: state.ownedFrames }[kind];
+}
+function studioEquippedId(kind) {
+  return { performers: state.performerId, themes: state.stageTheme, frames: state.frame }[kind];
+}
+function studioCard(kind, item) {
+  const equipped = studioEquippedId(kind) === item.id;
+  const owned = item.cost === 0 || studioOwned(kind).includes(item.id);
+  const stateText = equipped ? (kind === "performers" ? "Your performer" : "Equipped") : owned ? "Tap to equip" : `◉ ${item.cost}`;
+  let art = "";
+  if (kind === "performers") art = performerImg(item, "studio-card-img");
+  else if (kind === "themes") art = `<span class="theme-preview" style="--theme-a:${item.a};--theme-b:${item.b}" aria-hidden="true"><i></i><i></i></span>`;
+  else art = `<span class="frame-preview frame-${esc(item.id.replace("frame-",""))}" aria-hidden="true"><span>${esc(currentPerformer().name[0])}</span></span>`;
+  const sub = kind === "performers" ? item.trait : item.desc;
+  return `<button type="button" class="studio-card ${kind === "performers" ? "performer-card-item" : ""} ${owned ? "" : "is-locked"}"
+      data-studio-kind="${kind}" data-studio-id="${item.id}" aria-pressed="${equipped}"
+      aria-label="${esc(item.name)}, ${stateText}">
+    <span class="studio-card-art">${art}${owned ? "" : `<span class="lock-chip">Locked</span>`}</span>
+    <strong>${esc(item.name)}</strong>
+    <span class="studio-card-sub">${esc(sub)}</span>
+    <span class="gear-state">${stateText}</span></button>`;
 }
 function renderStudio() {
   const r = rankInfo();
-  const items = gearItems(studioTab);
+  const perf = currentPerformer();
+  const items = studioCatalogue(studioTab);
   viewEl.innerHTML = `
-    <div class="page-head"><div><p class="eyebrow">Studio</p><h1>Performer gear</h1>
-    <p class="lede">Backstage wardrobe. Earn coins in sessions, spend them on the look.</p></div>
+    <div class="page-head"><div><p class="eyebrow">Studio</p><h1>Performer roster</h1>
+    <p class="lede">Choose your performer, then unlock the rest of the roster, stage lighting and frames with coins.</p></div>
     <span class="chip lime">◉ ${state.coins}</span></div>
     <div class="studio-grid">
-      <section class="panel identity-card">
-        <p class="eyebrow">Identity card</p>
-        <h2>${esc(state.stageName)}</h2>
-        <p class="rank-line" style="margin-top:6px"><span class="rank-dot"></span>${esc(r.current.name)} · ${state.totalCorrect} correct</p>
-        <div class="identity-art avatar-stage">${avatarSVG()}</div>
-        <div class="field"><label for="stageNameInput">Stage name</label>
-          <div style="display:flex;gap:9px"><input id="stageNameInput" type="text" maxlength="18" value="${esc(state.stageName)}" autocomplete="off" style="flex:1">
-          <button class="btn" type="button" data-action="save-name">Save</button></div></div>
+      <section class="panel identity-card frame-${esc(state.frame.replace("frame-",""))}" style="${heroStyle()};--accent:${perf.accent}">
+        ${performerImg(perf, "identity-performer-img", true)}
+        <div class="hero-shade" aria-hidden="true"></div>
+        <div class="identity-copy">
+          <p class="eyebrow">Identity card · ${esc(perf.name)}</p>
+          <h2>${esc(state.stageName)}</h2>
+          <p class="rank-line" style="margin-top:6px"><span class="rank-dot"></span>${esc(r.current.name)} · ${state.totalCorrect} correct</p>
+          <p class="performer-trait">${esc(perf.trait)}</p>
+          <div class="field"><label for="stageNameInput">Stage name</label>
+            <div style="display:flex;gap:9px"><input id="stageNameInput" type="text" maxlength="18" value="${esc(state.stageName)}" autocomplete="off" style="flex:1">
+            <button class="btn" type="button" data-action="save-name">Save</button></div></div>
+        </div>
       </section>
       <section>
-        <div class="gear-tabs" role="group" aria-label="Gear category">
+        <div class="gear-tabs" role="group" aria-label="Studio category">
           ${STUDIO_TABS.map(([id, label]) => `<button type="button" class="gear-tab" data-studio-tab="${id}" aria-pressed="${studioTab === id}">${label}</button>`).join("")}
         </div>
-        <div class="panel gear-panel"><div class="gear-grid">
-          ${items.map((item) => {
-            const equipped = state.avatar[studioTab] === item.id;
-            const owned = !item.cost || state.owned.includes(item.id);
-            const stateText = equipped ? "Equipped" : owned ? "Tap to equip" : `◉ ${item.cost}`;
-            return `<button type="button" class="gear-item" data-equip-kind="${studioTab}" data-equip-id="${item.id}" aria-pressed="${equipped}" aria-label="${esc(item.name)}, ${stateText}">
-              <span class="gear-preview">${gearPreview(studioTab, item)}</span>
-              <strong>${esc(item.name)}</strong><span class="gear-state">${stateText}</span></button>`;
-          }).join("")}
+        <div class="panel gear-panel"><div class="studio-card-grid ${studioTab === "performers" ? "roster-grid" : ""}">
+          ${items.map((item) => studioCard(studioTab, item)).join("")}
         </div></div>
       </section>
     </div>`;
 }
-function equip(kind, id) {
-  const item = gearItems(kind).find((i) => i.id === id);
+function equipStudio(kind, id) {
+  const item = studioCatalogue(kind).find((i) => i.id === id);
   if (!item) return;
-  if (item.cost > 0 && !state.owned.includes(id)) {
+  const ownedList = studioOwned(kind);
+  if (item.cost > 0 && !ownedList.includes(id)) {
     if (state.coins < item.cost) { toast(`Need ${item.cost - state.coins} more coins for ${item.name}.`); buzz(60); return; }
-    state.coins -= item.cost; state.owned.push(id); sfx.buy(); toast(`${item.name} unlocked.`);
+    state.coins -= item.cost; ownedList.push(id); sfx.buy(); toast(`${item.name} unlocked.`);
     unlockAchievements(null);
   } else sfx.click();
-  state.avatar[kind] = id; save(); renderStudio();
+  if (kind === "performers") state.performerId = id;
+  else if (kind === "themes") state.stageTheme = id;
+  else state.frame = id;
+  save(); renderStudio();
 }
 
 /* ---------------- Stats ---------------- */
@@ -775,7 +596,7 @@ function renderSettings() {
           <input id="importFile" type="file" accept="application/json,.json" hidden>
         </div></section>
       <section class="panel mini-panel"><h2>Reset</h2>
-        <p class="lede" style="font-size:14px">Clear profile, coins, gear, mastery and history from this device. This cannot be undone.</p>
+        <p class="lede" style="font-size:14px">Clear profile, coins, performers, mastery and history from this device. This cannot be undone.</p>
         <div class="button-stack"><button class="btn danger" type="button" data-action="reset">Reset everything</button></div></section>
     </div>`;
 }
@@ -845,9 +666,10 @@ function startSession(cfg) {
     question: null, wrongFacts: [], startedAt: Date.now(), completed: false, place: null,
     duration: cfg.mode === "studio" || cfg.mode === "arena" ? 60 : cfg.mode === "festival" ? 30 : null,
     target: cfg.mode === "soundcheck" ? 20 : null, timer: null, deadline: null, remaining: null, paused: false,
-    opponents: cfg.mode === "arena" ? [
-      { name: "Vex", progress: 0, pace: 0 }, { name: "Juno", progress: 0, pace: 0 }, { name: "Milo", progress: 0, pace: 0 }
-    ] : []
+    opponents: cfg.mode === "arena"
+      ? PERFORMERS.filter((x) => x.id !== state.performerId).slice(0, 3)
+          .map((x) => ({ name: x.name, performerId: x.id, progress: 0, pace: 0 }))
+      : []
   };
   if (session.mode === "festival") session.tables = [...FESTIVAL_ROUNDS[0].tables];
   if (session.mode === "arena") {
@@ -899,15 +721,13 @@ function nextFestivalRound() {
 }
 function playerProgress() { return session.correct + Math.min(4, session.bestStreak * 0.18); }
 function arenaStandings() {
-  const rows = [{ name: state.stageName, progress: playerProgress(), you: true },
-    ...session.opponents.map((o) => ({ name: o.name, progress: o.progress, you: false }))];
+  const rows = [{ name: state.stageName, performerId: state.performerId, progress: playerProgress(), you: true },
+    ...session.opponents.map((o) => ({ name: o.name, performerId: o.performerId, progress: o.progress, you: false }))];
   return rows.sort((a, b) => b.progress - a.progress);
 }
-const bustCache = {};
 function bustHTML(r) {
-  const key = r.you ? `you:${JSON.stringify(state.avatar)}` : r.name;
-  if (!bustCache[key]) bustCache[key] = r.you ? avatarSVG() : rivalSVG(RIVALS.find((x) => x.name === r.name));
-  return bustCache[key];
+  const perf = r.you ? currentPerformer() : performerById(r.performerId);
+  return `<img class="racer-bust-img" src="${perf.img}" alt="" loading="eager" decoding="async">`;
 }
 function renderArenaBoard() {
   const el = $("#arenaBoard"); if (!el || !session) return;
@@ -1093,7 +913,7 @@ function renderResults(s) {
     <section class="panel result-hero">
       <p class="eyebrow">${esc(s.title)}</p>
       <h1>${esc(resultHeadline(s))}</h1>
-      <div class="result-art avatar-stage" aria-hidden="true">${avatarSVG()}</div>
+      <div class="result-art frame-${esc(state.frame.replace("frame-",""))}" style="${heroStyle()}">${performerImg(currentPerformer(), "result-performer-img", true)}<div class="hero-shade" aria-hidden="true"></div></div>
       <p class="result-score">${s.score.toLocaleString()}</p>
       <p class="lede" style="margin-inline:auto">${"★".repeat(stars)}${"☆".repeat(3 - stars)} · ${esc(state.stageName)} · ${esc(rankInfo().current.name)}</p>
       <div class="result-grid">
@@ -1116,7 +936,7 @@ function renderResults(s) {
 
 /* ---------------- Backup ---------------- */
 function exportProgress() {
-  const blob = new Blob([JSON.stringify({ app: "multiply-mayhem", version: 2, exportedAt: new Date().toISOString(), state }, null, 2)], { type: "application/json" });
+  const blob = new Blob([JSON.stringify({ app: "multiply-mayhem", version: 3, exportedAt: new Date().toISOString(), state }, null, 2)], { type: "application/json" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url; a.download = "multiply-mayhem-backup.json"; a.click();
@@ -1128,8 +948,8 @@ function importProgress(file) {
   file.text().then((text) => {
     const parsed = JSON.parse(text);
     const incoming = parsed && parsed.state ? parsed.state : parsed;
-    if (!incoming || typeof incoming !== "object" || !incoming.avatar) throw new Error("bad backup");
-    state = normaliseState(incoming, incoming.version === 1);
+    if (!incoming || typeof incoming !== "object" || (!incoming.avatar && !incoming.performerId && !incoming.version)) throw new Error("bad backup");
+    state = normaliseState(incoming, (incoming.version || 1) < 3);
     state.profileCreated = true;
     save(); syncSoundButton(); show("settings"); toast("Backup imported.");
   }).catch(() => toast("That backup file could not be read."));
@@ -1161,8 +981,8 @@ document.addEventListener("click", (e) => {
   if (pad) { padAction(pad.dataset.pad); return; }
   const studioTabBtn = e.target.closest("[data-studio-tab]");
   if (studioTabBtn) { studioTab = studioTabBtn.dataset.studioTab; sfx.click(); renderStudio(); return; }
-  const equipBtn = e.target.closest("[data-equip-id]");
-  if (equipBtn) { equip(equipBtn.dataset.equipKind, equipBtn.dataset.equipId); return; }
+  const equipBtn = e.target.closest("[data-studio-id]");
+  if (equipBtn) { equipStudio(equipBtn.dataset.studioKind, equipBtn.dataset.studioId); return; }
   const setupTable = e.target.closest("[data-setup-table]");
   if (setupTable && setup) {
     const t = Number(setupTable.dataset.setupTable);
@@ -1195,12 +1015,8 @@ document.addEventListener("click", (e) => {
     if (nameInput) onboardDraft.name = nameInput.value;
     const og = e.target.closest("[data-onboard-goal]");
     if (og) { onboardDraft.goal = Number(og.dataset.onboardGoal); renderOnboarding(); return; }
-    const os = e.target.closest("[data-onboard-skin]");
-    if (os) { onboardDraft.skin = os.dataset.onboardSkin; renderOnboarding(); return; }
-    const oh = e.target.closest("[data-onboard-hair]");
-    if (oh) { onboardDraft.hairStyle = oh.dataset.onboardHair; renderOnboarding(); return; }
-    const ohc = e.target.closest("[data-onboard-haircolor]");
-    if (ohc) { onboardDraft.hairColor = ohc.dataset.onboardHaircolor; renderOnboarding(); return; }
+    const op = e.target.closest("[data-onboard-performer]");
+    if (op) { onboardDraft.performerId = op.dataset.onboardPerformer; sfx.click(); renderOnboarding(); return; }
   }
   const actionBtn = e.target.closest("[data-action]");
   if (!actionBtn) return;
@@ -1208,8 +1024,8 @@ document.addEventListener("click", (e) => {
   if (action === "create-profile") {
     const name = ($("#onboardName")?.value || "").trim().slice(0, 18);
     state.stageName = name || "Nova";
-    state.avatar.skin = onboardDraft.skin; state.avatar.hairStyle = onboardDraft.hairStyle; state.avatar.hairColor = onboardDraft.hairColor;
-    if (!state.owned.includes(onboardDraft.hairStyle)) state.owned.push(onboardDraft.hairStyle);
+    state.performerId = onboardDraft.performerId;
+    if (!state.ownedPerformers.includes(onboardDraft.performerId)) state.ownedPerformers.push(onboardDraft.performerId);
     state.daily.goal = onboardDraft.goal; state.profileCreated = true;
     save(); sfx.fanfare(); toast(`Welcome, ${state.stageName}.`); show("home");
   }
@@ -1253,12 +1069,12 @@ document.addEventListener("click", (e) => {
   else if (action === "import") $("#importFile")?.click();
   else if (action === "reset") {
     openModal(`${modalHead("Settings", "Reset everything?")}
-      <p class="lede" style="margin-top:0">Profile, coins, gear, mastery and history will be cleared from this device. Export a backup first if you might want them back.</p>
+      <p class="lede" style="margin-top:0">Profile, coins, performers, mastery and history will be cleared from this device. Export a backup first if you might want them back.</p>
       <div class="modal-actions"><button class="btn ghost" type="button" data-close>Cancel</button>
       <button class="btn danger" type="button" data-action="confirm-reset">Reset everything</button></div>`, "Reset confirmation");
   }
   else if (action === "confirm-reset") {
-    localStorage.removeItem(STORAGE_KEY); localStorage.removeItem(LEGACY_KEY);
+    localStorage.removeItem(STORAGE_KEY); LEGACY_KEYS.forEach((k) => localStorage.removeItem(k));
     state = defaultState(); onboardDraft = null; session = null;
     closeModal(); save(); syncSoundButton(); show("onboarding"); toast("Progress reset.");
   }
@@ -1312,7 +1128,7 @@ show(state.profileCreated ? "home" : "onboarding");
 
 /* Test hooks (used by automated verification; harmless in production). */
 window.__MM__ = {
-  version: 2,
+  version: 3,
   getState: () => JSON.parse(JSON.stringify(state)),
   getSession: () => session ? JSON.parse(JSON.stringify({ ...session, timer: undefined, question: session.question })) : null,
   show, openSetup, startSession, finishSession,
