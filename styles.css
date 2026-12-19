@@ -620,3 +620,135 @@ button{touch-action:manipulation}
    shifted the (now relative) identity card 92px down over the tabs. */
 .identity-card{top:auto}
 @media (min-width:861px){.identity-card{position:sticky;top:92px}}
+
+/* ===== Validation bundle (mm-v8): performer presence ===== */
+.stage-strip{position:relative;overflow:hidden;height:76px;border-radius:14px;border:1px solid var(--line);
+  margin-bottom:10px;background:linear-gradient(160deg,#141a21,#0b0d10);--energy:18;--accent:var(--lime)}
+.stage-strip::before{content:"";position:absolute;inset:0;opacity:calc(.35 + var(--energy)/160);
+  background:
+    linear-gradient(105deg,transparent 30%,color-mix(in srgb,var(--theme-a) 26%,transparent) 46%,transparent 60%),
+    linear-gradient(255deg,transparent 34%,color-mix(in srgb,var(--theme-b) 24%,transparent) 50%,transparent 64%)}
+.stage-performer-img{position:absolute;right:0;top:0;height:100%;width:46%;object-fit:cover;object-position:50% 8%;
+  transition:transform .28s ease,filter .28s ease}
+.stage-shade{position:absolute;inset:0;background:linear-gradient(90deg,rgba(9,11,14,.96) 0%,rgba(9,11,14,.78) 42%,rgba(9,11,14,.08) 72%,transparent 100%)}
+.stage-copy{position:relative;z-index:2;display:flex;flex-direction:column;justify-content:center;height:100%;padding:8px 14px;max-width:62%}
+.stage-copy strong{font-size:15px;letter-spacing:-.02em;color:var(--accent)}
+.stage-copy span{color:var(--muted);font-size:13px;font-weight:700;margin-top:2px}
+.crowd-dots{position:absolute;left:14px;bottom:7px;z-index:2;display:flex;gap:5px}
+.crowd-dots i{width:5px;height:5px;border-radius:50%;background:var(--faint);opacity:.35}
+.stage-strip[data-reaction="correct"] .stage-performer-img{transform:scale(1.05) translateY(-2px);filter:brightness(1.14)}
+.stage-strip[data-reaction="streak"] .stage-performer-img{transform:scale(1.08) translateY(-3px);filter:brightness(1.2) saturate(1.15)}
+.stage-strip[data-reaction="celebrate"] .stage-performer-img{animation:stageCelebrate .6s ease both;filter:brightness(1.28) saturate(1.25)}
+.stage-strip[data-reaction="celebrate"]{border-color:color-mix(in srgb,var(--accent) 70%,transparent);box-shadow:0 0 24px color-mix(in srgb,var(--accent) 28%,transparent)}
+.stage-strip[data-reaction="wrong"] .stage-performer-img{animation:stageShake .4s ease both;filter:saturate(.75) brightness(.88)}
+@keyframes stageCelebrate{0%{transform:scale(1)}45%{transform:scale(1.13) translateY(-5px) rotate(-1.2deg)}100%{transform:scale(1.08) translateY(-3px)}}
+@keyframes stageShake{0%,100%{transform:translateX(0)}25%{transform:translateX(-4px)}55%{transform:translateX(4px)}80%{transform:translateX(-2px)}}
+.round-art{position:relative;height:150px;margin:-8px -4px 14px;overflow:hidden;border-radius:14px}
+.round-performer-img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 10%}
+.round-art .stage-shade{background:linear-gradient(0deg,rgba(9,11,14,.72),transparent 55%)}
+
+/* Weak-panel Drill button and page ends clear the floating tab bar */
+.app{padding-bottom:calc(118px + var(--safe-bottom))}
+body.playing .app{padding-bottom:calc(16px + var(--safe-bottom))}
+
+/* Onboarding: roster discoverable on first screen */
+@media (max-width:640px){
+  .onboard-hero{min-height:300px}
+  .onboard-hero .lede{font-size:13.5px}
+  .performer-tag{margin-top:12px}
+  .performer-tag strong{font-size:21px}
+  .onboard-grid{gap:10px;margin-top:10px}
+  .onboard-grid .mini-panel{padding:13px 15px}
+  .roster-panel{margin-top:10px;padding:14px}
+  .roster-choice-img{aspect-ratio:3/2.7}
+}
+@media (max-width:640px) and (max-height:900px){
+  .stage-strip{height:48px;margin-bottom:6px}
+  .stage-copy strong{font-size:13.5px}
+  .stage-copy span{font-size:12px}
+  .crowd-dots{display:none}
+  .question-card{padding:7px 12px 5px}
+  .question{font-size:clamp(32px,9.5vw,40px)}
+  .answer-box{min-height:38px}
+  .pad button{min-height:41px}
+  .energy-row{margin:4px 0}
+  .arena-board{padding:4px 12px}
+  .racer{padding:1px 0}
+  .hud-cell{padding:3px 4px}
+}
+/* Small Android phones (360x640, 320x568): whole Arena pad on screen */
+@media (max-width:480px) and (max-height:700px){
+  body.playing .topbar{padding:calc(4px + var(--safe-top)) 0 4px}
+  body.playing .brand-mark{width:28px;height:28px;font-size:15px}
+  body.playing .brand-text strong{font-size:14px}
+  body.playing .coin-pill{padding:4px 9px;font-size:14px}
+  body.playing .icon-btn{width:30px;height:30px}
+  body.playing .view{padding:4px 0 2px}
+  body.playing .app{padding-bottom:calc(4px + var(--safe-bottom))}
+  .game-head{margin-bottom:3px}
+  .game-title small{display:none}
+  .game-title strong{font-size:15px}
+  .game-head .btn.small{min-height:30px;padding:4px 11px}
+  .stage-strip{height:42px;margin-bottom:5px;border-radius:11px}
+  .stage-copy{padding:4px 11px}
+  .stage-copy strong{font-size:12.5px}
+  .stage-copy span{font-size:11px;margin-top:0}
+  .arena-board{padding:3px 10px;margin-bottom:5px}
+  .racer{grid-template-columns:22px 58px 1fr 30px;gap:6px;padding:1px 0;font-size:12px}
+  .racer-bust{width:20px;height:20px;border-radius:6px}
+  .hud{margin-top:5px;gap:5px}
+  .hud-cell{padding:2px 3px;border-radius:8px}
+  .hud-cell span{font-size:8.5px}
+  .hud-cell b{font-size:14px}
+  .energy-row{margin:4px 0;font-size:9.5px;grid-template-columns:82px 1fr 34px}
+  .energy-row .progress-track{height:5px}
+  .question-card{padding:5px 10px 4px}
+  .question-type{font-size:9px}
+  .question{font-size:30px;margin:1px 0 4px}
+  .answer-box{min-height:33px;font-size:23px}
+  .feedback{min-height:15px;margin-top:3px;font-size:11.5px}
+  .pad-hint{font-size:11.5px;margin-top:5px}
+  .pad{gap:5px;margin-top:5px}
+  .pad button{min-height:40px;font-size:20px;border-radius:10px}
+}
+/* Landscape: stage strip joins the grid, pad still beside question */
+@media (max-height:520px) and (min-width:641px), (max-height:840px) and (min-width:900px){
+  .game-shell{grid-template-areas:"head head" "stage pad" "board pad" "time pad" "hud pad" "energy pad" "question pad" "question hint"}
+  .game-shell:not(:has(.arena-board)){grid-template-areas:"head head" "stage pad" "time pad" "hud pad" "energy pad" "question pad" "question hint"}
+  .stage-strip{grid-area:stage;height:52px;margin-bottom:0}
+  .crowd-dots{display:none}
+}
+@media (max-height:520px) and (min-width:641px){
+  .stage-strip{height:40px}
+  .stage-copy strong{font-size:12.5px}
+  .stage-copy span{font-size:11px}
+  .game-shell{grid-template-rows:auto auto auto 8px auto 0 auto auto}
+}
+@media (max-width:480px) and (max-height:700px){
+  .stage-strip{height:38px}
+  .question{font-size:27px}
+  .answer-box{min-height:30px;font-size:21px}
+  .pad button{min-height:37px}
+  .hud-cell b{font-size:13px}
+  .racer{font-size:11.5px}
+  .game-head .btn.small{min-height:27px}
+}
+@media (max-width:480px) and (max-height:600px){
+  body.playing .topbar{padding-top:calc(2px + var(--safe-top))}
+  body.playing .brand-text{display:none}
+  .stage-strip{height:32px}
+  .stage-copy span{display:none}
+  .arena-board{padding:2px 9px}
+  .racer-bust{width:17px;height:17px}
+  .hud-cell span{display:none}
+  .hud-cell{padding:1px 3px}
+  .energy-row{display:none}
+  .question-type{display:none}
+  .question{font-size:24px;margin:0 0 3px}
+  .answer-box{min-height:27px;font-size:19px}
+  .feedback{min-height:13px;font-size:10.5px}
+  .pad button{min-height:34px;font-size:18px}
+}
+.energy-row{grid-template-columns:96px 1fr 40px}
+.energy-row>span{white-space:nowrap}
+@media (max-width:640px){.onboard-hero{min-height:262px}}

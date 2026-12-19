@@ -85,7 +85,7 @@ in full-screen standalone mode.
 | `app.js` | App screens, modes, adaptive engine, roster, stats, install handling |
 | `characters/` | Six optimised performer artworks (720px WebP, ~544KB total), cached offline |
 | `manifest.webmanifest` | PWA manifest (relative `start_url`/`scope`, maskable icon) |
-| `sw.js` | Service worker: versioned offline cache (`mm-v7`), network-first pages |
+| `sw.js` | Service worker: versioned offline cache (`mm-v8`), network-first pages |
 | `offline.html` | Fallback page if the very first load has no connection |
 | `icons/` | Original generated PNG icons (192, 512, maskable 512, Apple 180, favicons) |
 | `proof/`, `proof-v2/`, `proof-v3/` | Verification screenshots (not needed to run the game) |
@@ -116,3 +116,19 @@ genuinely winnable, Legend challenges fast players) with stars tracking
 accuracy at the volume answered; rank-up, daily-goal and unlock
 celebrations plus "◉X to next unlock" progress on Home, Studio and
 results.
+
+## Validation bundle (2026-12-19, cache `mm-v8`)
+
+Performer on stage in every mode, reacting to correct/wrong/streak with
+crowd energy explained; next-unlock always points at the next performer;
+idle-finish, wrong-spam and quit-early coin farms closed by volume and
+accuracy scaling; all session timing is monotonic so device-clock
+changes cannot win races; first-race rivals scale down for slower
+players, Pro/Legend account for feedback time, and placing coins no
+longer punish stepping up; "facts to level up" mercy framing with
+accuracy-dominant mastery (perfect-but-slow is never weak) and rotating
+recommendations; honest Soundcheck counter and quit-early headlines;
+small-phone (360×640) Arena fits; backup import is normalised,
+confirmed and save-verified, with a two-tab merge guard; original
+WebAudio guitar-stab/crowd-cheer sound identity with a streak pitch
+ladder, plus longer-tail achievements.

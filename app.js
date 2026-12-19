@@ -60,7 +60,13 @@ const ACHIEVEMENTS = [
   { id: "festival", name: "Festival Set", desc: "Complete all three Festival rounds", mark: "III" },
   { id: "sharp", name: "Sharp", desc: "90% accuracy in a 20+ question session", mark: "90%" },
   { id: "fast", name: "Fast Hands", desc: "Average under 2.5s in a 15+ question session", mark: "2.5s" },
-  { id: "collector", name: "Roster Collector", desc: "Unlock 8 performers, themes or frames", mark: "8" }
+  { id: "collector", name: "Roster Collector", desc: "Unlock 8 performers, themes or frames", mark: "8" },
+  { id: "correct-1000", name: "Thousand Club", desc: "1,000 correct answers in total", mark: "1k" },
+  { id: "streak-15", name: "Inferno", desc: "Reach a 15-answer streak", mark: "×15" },
+  { id: "legend-win", name: "Legend Slayer", desc: "Win an Arena race on Legend", mark: "L" },
+  { id: "soundcheck-star", name: "Soundcheck Star", desc: "90% accuracy in a full Soundcheck", mark: "★" },
+  { id: "full-roster", name: "Full Roster", desc: "Unlock all six performers", mark: "6" },
+  { id: "streak-3days", name: "Three-Day Streak", desc: "Play on three days in a row", mark: "3d" }
 ];
 const MODES = [
   { id: "arena", kicker: "Race · 60 seconds", name: "Arena", glyph: "A", featured: true,
@@ -72,13 +78,13 @@ const MODES = [
   { id: "festival", kicker: "Challenge · 3 rounds", name: "Festival", glyph: "F",
     blurb: "Three escalating 30-second rounds, from warm-up tables to the full headline set." },
   { id: "practice", kicker: "Untimed · your pace", name: "Garage Practice", glyph: "P",
-    blurb: "No clock. Pick tables or drill your weakest facts until they stick." }
+    blurb: "No clock. Pick tables or level up the facts you miss until they stick." }
 ];
 
 /* ---------------- State + v1 migration ---------------- */
 function defaultState() {
   return {
-    version: 3, profileCreated: false, stageName: "Nova", coins: 60,
+    version: 3, rev: 0, profileCreated: false, stageName: "Nova", coins: 60,
     performerId: "kade", ownedPerformers: ["kade", "lyra", "zola"],
     stageTheme: "theme-studio", ownedThemes: ["theme-studio"],
     frame: "frame-none", ownedFrames: ["frame-none"],
@@ -89,12 +95,56 @@ function defaultState() {
     best: {}
   };
 }
+/* Imported/stored state is untrusted: every field is whitelisted,
+   coerced and clamped here, so a crafted backup cannot execute script,
+   brick the profile, or mint coins. Unknown fields are dropped. */
+const clampInt = (v, lo, hi, def) => { const n = Number(v); return Number.isFinite(n) ? clamp(Math.round(n), lo, hi) : (def || 0); };
+const cleanName = (v) => String(v == null ? "" : v).replace(/[\u0000-\u001f<>]/g, "").trim().slice(0, 18);
+const validDateKey = (v) => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null;
+function normaliseFacts(rawFacts) {
+  const out = {};
+  if (!rawFacts || typeof rawFacts !== "object" || Array.isArray(rawFacts)) return out;
+  for (const [key, f] of Object.entries(rawFacts)) {
+    if (!/^([2-9]|1[0-2])x([2-9]|1[0-2])$/.test(key) || !f || typeof f !== "object") continue;
+    const seen = clampInt(f.seen, 0, 100000);
+    if (!seen) continue;
+    const correct = clampInt(f.correct, 0, seen);
+    out[key] = {
+      seen, correct,
+      wrong: clampInt(f.wrong, 0, seen - correct),
+      totalMs: clampInt(f.totalMs, 0, seen * 180000),
+      bestMs: f.bestMs == null ? null : clampInt(f.bestMs, 0, 180000),
+      lastWrongAt: Number.isFinite(Number(f.lastWrongAt)) && f.lastWrongAt != null ? Number(f.lastWrongAt) : null
+    };
+  }
+  return out;
+}
+function normaliseSessions(rawSessions) {
+  if (!Array.isArray(rawSessions)) return [];
+  const modeName = (id) => (MODES.find((m) => m.id === id) || {}).name;
+  return rawSessions.filter((x) => x && typeof x === "object" && modeName(x.mode)).map((x) => {
+    const answered = clampInt(x.answered, 0, 10000);
+    const correct = clampInt(x.correct, 0, answered);
+    const date = typeof x.date === "string" && !Number.isNaN(Date.parse(x.date)) ? x.date : new Date(0).toISOString();
+    return {
+      date, mode: x.mode, title: modeName(x.mode),
+      score: clampInt(x.score, 0, 10000000), correct, answered,
+      accuracy: answered ? Math.round(100 * correct / answered) : 0,
+      avgMs: x.avgMs == null ? null : clampInt(x.avgMs, 0, 180000),
+      coins: clampInt(x.coins, 0, 100000),
+      place: [1,2,3,4].includes(Number(x.place)) ? Number(x.place) : null
+    };
+  }).slice(0, 30);
+}
 function normaliseState(raw, migrated) {
   const base = defaultState();
-  if (!raw || typeof raw !== "object") return base;
-  const isLegacy = migrated || (raw.version || 1) < 3 || !!raw.avatar;
-  const legacyRefund = isLegacy && Array.isArray(raw.owned)
-    ? raw.owned.reduce((sum, id) => sum + (LEGACY_ITEM_COSTS[id] || 0), 0) : 0;
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return base;
+  const rawVersion = clampInt(raw.version, 0, 99, 1) || 1;
+  const isLegacy = migrated || rawVersion < 3 || !!raw.avatar;
+  /* Legacy gear refund: once, deduplicated, known items only, and only
+     for genuinely old saves — a crafted v3 file cannot re-mint it. */
+  const legacyRefund = rawVersion < 3 && Array.isArray(raw.owned)
+    ? [...new Set(raw.owned)].reduce((sum, id) => sum + (LEGACY_ITEM_COSTS[id] || 0), 0) : 0;
   const validIds = (list, catalogue, fallback) => {
     const ids = Array.isArray(list) ? list.filter((id) => catalogue.some((x) => x.id === id)) : [];
     return [...new Set([...fallback, ...ids])];
@@ -102,30 +152,59 @@ function normaliseState(raw, migrated) {
   const ownedPerformers = validIds(raw.ownedPerformers, PERFORMERS, base.ownedPerformers);
   const ownedThemes = validIds(raw.ownedThemes, STAGE_THEMES, base.ownedThemes);
   const ownedFrames = validIds(raw.ownedFrames, FRAMES, base.ownedFrames);
+  const facts = normaliseFacts(raw.facts);
+  const totalAnswered = clampInt(raw.totalAnswered, 0, 10000000);
+  const rawSettings = raw.settings && typeof raw.settings === "object" ? raw.settings : {};
+  const rawDaily = raw.daily && typeof raw.daily === "object" ? raw.daily : {};
+  const best = {};
+  if (raw.best && typeof raw.best === "object") for (const m of MODES) if (raw.best[m.id] != null) best[m.id] = clampInt(raw.best[m.id], 0, 10000000);
   const s = {
-    ...base, ...raw, version: 3,
-    profileCreated: migrated ? true : !!raw.profileCreated,
-    coins: (Number(raw.coins) || 0) + legacyRefund,
+    version: 3,
+    rev: clampInt(raw.rev, 0, 1000000000),
+    profileCreated: migrated ? true : raw.profileCreated === true,
+    stageName: cleanName(raw.stageName) || "Nova",
+    coins: clampInt((Number(raw.coins) || 0) + legacyRefund, 0, 999999),
     performerId: ownedPerformers.includes(raw.performerId) ? raw.performerId : "kade",
     ownedPerformers,
     stageTheme: ownedThemes.includes(raw.stageTheme) ? raw.stageTheme : "theme-studio",
     ownedThemes,
     frame: ownedFrames.includes(raw.frame) ? raw.frame : "frame-none",
     ownedFrames,
-    settings: { ...base.settings, ...(raw.settings || {}) },
-    gigs: raw.gigs || {}, facts: raw.facts || {}, best: raw.best || {},
-    sessions: Array.isArray(raw.sessions) ? raw.sessions.slice(0, 30) : [],
-    achievements: Array.isArray(raw.achievements) ? raw.achievements : [],
-    practiceTables: Array.isArray(raw.practiceTables) && raw.practiceTables.length ? raw.practiceTables.filter((t) => t >= 2 && t <= 12) : base.practiceTables,
-    daily: { ...base.daily, ...(raw.daily || {}) }
+    gigs: {}, facts, best,
+    totalAnswered,
+    totalCorrect: clampInt(raw.totalCorrect, 0, totalAnswered),
+    totalMs: clampInt(raw.totalMs, 0, 10000000000),
+    settings: {
+      sound: rawSettings.sound !== false,
+      haptics: rawSettings.haptics !== false,
+      reducedMotion: rawSettings.reducedMotion === true
+    },
+    practiceTables: [...new Set((Array.isArray(raw.practiceTables) ? raw.practiceTables : [])
+      .map((t) => clampInt(t, 0, 99)).filter((t) => t >= 2 && t <= 12))],
+    sessions: normaliseSessions(raw.sessions),
+    achievements: [...new Set((Array.isArray(raw.achievements) ? raw.achievements : [])
+      .filter((id) => ACHIEVEMENTS.some((a) => a.id === id)))],
+    daily: {
+      date: validDateKey(rawDaily.date) || todayKey(),
+      answered: clampInt(rawDaily.answered, 0, 100000),
+      goal: [20, 30, 50].includes(Number(rawDaily.goal)) ? Number(rawDaily.goal) : 30,
+      streakDays: clampInt(rawDaily.streakDays, 0, 3650),
+      lastPlayedDate: validDateKey(rawDaily.lastPlayedDate)
+    }
   };
-  delete s.avatar; delete s.owned;
+  if (!s.practiceTables.length) s.practiceTables = base.practiceTables;
   if (legacyRefund) s.legacyGearRefund = legacyRefund;
-  if (!s.totalMs && s.facts) s.totalMs = Object.values(s.facts).reduce((sum, f) => sum + (f.totalMs || 0), 0);
+  if (!s.totalMs) s.totalMs = Object.values(facts).reduce((sum, f) => sum + f.totalMs, 0);
   if (s.daily.date !== todayKey()) { s.daily.date = todayKey(); s.daily.answered = 0; }
   return s;
 }
 let state = loadState();
+let lastSavedRev = state.rev || 0;
+let lastSavedSnapshot = null;
+function snapshotOf(st) {
+  return { coins: st.coins, totalAnswered: st.totalAnswered, totalCorrect: st.totalCorrect,
+    totalMs: st.totalMs, dailyAnswered: st.daily.answered };
+}
 function loadState() {
   try {
     const raw3 = localStorage.getItem(STORAGE_KEY);
@@ -141,11 +220,72 @@ function loadState() {
   } catch (e) { /* fall through to fresh state */ }
   return defaultState();
 }
-function save() {
-  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) { /* storage blocked: keep playing */ }
+/* Two-tab guard: if another tab saved since we last did, merge its
+   state with our unsaved deltas instead of reverting its purchases. */
+function mergeExternal(stored) {
+  const snap = lastSavedSnapshot || snapshotOf(state);
+  const merged = stored;
+  merged.coins = clamp(stored.coins + (state.coins - snap.coins), 0, 999999);
+  merged.totalAnswered = Math.max(stored.totalAnswered, stored.totalAnswered + (state.totalAnswered - snap.totalAnswered));
+  merged.totalCorrect = clamp(Math.max(stored.totalCorrect, stored.totalCorrect + (state.totalCorrect - snap.totalCorrect)), 0, merged.totalAnswered);
+  merged.totalMs = Math.max(stored.totalMs, stored.totalMs + (state.totalMs - snap.totalMs));
+  merged.daily.answered = Math.max(stored.daily.answered, stored.daily.answered + (state.daily.answered - snap.dailyAnswered));
+  for (const kind of ["ownedPerformers", "ownedThemes", "ownedFrames"]) {
+    merged[kind] = [...new Set([...stored[kind], ...state[kind]])];
+  }
+  merged.achievements = [...new Set([...stored.achievements, ...state.achievements])];
+  for (const [key, f] of Object.entries(state.facts)) {
+    const sf = merged.facts[key];
+    if (!sf || f.seen > sf.seen || (f.seen === sf.seen && f.correct > sf.correct)) merged.facts[key] = f;
+  }
+  const seenSessions = new Set();
+  merged.sessions = [...state.sessions, ...stored.sessions]
+    .filter((x) => { const k = `${x.date}|${x.mode}|${x.score}|${x.answered}`; if (seenSessions.has(k)) return false; seenSessions.add(k); return true; })
+    .sort((a, b) => Date.parse(b.date) - Date.parse(a.date)).slice(0, 30);
+  for (const m of MODES) merged.best[m.id] = Math.max(stored.best[m.id] || 0, state.best[m.id] || 0) || undefined;
+  if (!merged.ownedPerformers.includes(merged.performerId)) merged.performerId = state.performerId;
+  return merged;
+}
+let saveWarnedAt = 0;
+function save(force) {
+  let ok = true;
+  try {
+    if (!force) {
+      const rawStored = localStorage.getItem(STORAGE_KEY);
+      if (rawStored) {
+        const stored = normaliseState(JSON.parse(rawStored), false);
+        if ((stored.rev || 0) > lastSavedRev) state = mergeExternal(stored);
+      }
+    }
+    state.rev = Math.max(state.rev || 0, lastSavedRev) + 1;
+    const text = JSON.stringify(state);
+    localStorage.setItem(STORAGE_KEY, text);
+    /* Verify: a quota-full or blocked write must never look like success. */
+    if (localStorage.getItem(STORAGE_KEY) !== text) ok = false;
+    else { lastSavedRev = state.rev; lastSavedSnapshot = snapshotOf(state); }
+  } catch (e) { ok = false; }
+  if (!ok && Date.now() - saveWarnedAt > 60000) {
+    saveWarnedAt = Date.now();
+    toast("Progress could not be saved on this device — storage may be full. Export a backup from Settings.");
+  }
   const el = $("#coinCount"); if (el) el.textContent = state.coins;
   document.body.classList.toggle("reduced-motion", !!state.settings.reducedMotion);
+  return ok;
 }
+window.addEventListener("storage", (e) => {
+  if (e.key !== STORAGE_KEY || !e.newValue) return;
+  try {
+    const stored = normaliseState(JSON.parse(e.newValue), false);
+    if ((stored.rev || 0) <= lastSavedRev) return;
+    if (session && !session.finished && currentView === "game") return; /* save() merges at next write */
+    state = mergeExternal(stored);
+    lastSavedRev = stored.rev || 0;
+    lastSavedSnapshot = snapshotOf(state);
+    syncSoundButton();
+    if (currentView !== "game" && currentView !== "results") show(currentView);
+    const el = $("#coinCount"); if (el) el.textContent = state.coins;
+  } catch (err) { /* ignore malformed external write */ }
+});
 function rankInfo() {
   let idx = 0;
   RANKS.forEach((r, i) => { if (state.totalCorrect >= r.min) idx = i; });
@@ -155,29 +295,90 @@ function rankInfo() {
 }
 const accuracy = () => state.totalAnswered ? Math.round(100 * state.totalCorrect / state.totalAnswered) : 0;
 const avgMs = () => state.totalAnswered && state.totalMs ? state.totalMs / state.totalAnswered : null;
+/* A streak only displays while it is still alive (played today/yesterday). */
+function effectiveStreak() {
+  const last = state.daily.lastPlayedDate;
+  if (!last) return 0;
+  const y = new Date(); y.setDate(y.getDate() - 1);
+  const yKey = `${y.getFullYear()}-${String(y.getMonth() + 1).padStart(2, "0")}-${String(y.getDate()).padStart(2, "0")}`;
+  return (last === todayKey() || last === yKey) ? state.daily.streakDays : 0;
+}
 
 /* ---------------- Sound + haptics ---------------- */
 let audioCtx = null;
-function tone(freq, start, dur, type, gain) {
-  if (!state.settings.sound) return;
+function ensureAudio() {
+  if (!state.settings.sound) return null;
   try {
     if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
     if (audioCtx.state === "suspended") audioCtx.resume();
-    const t = audioCtx.currentTime + start;
-    const osc = audioCtx.createOscillator(), g = audioCtx.createGain();
+    return audioCtx;
+  } catch (e) { return null; }
+}
+function tone(freq, start, dur, type, gain) {
+  const ctx = ensureAudio(); if (!ctx) return;
+  try {
+    const t = ctx.currentTime + start;
+    const osc = ctx.createOscillator(), g = ctx.createGain();
     osc.type = type || "triangle"; osc.frequency.setValueAtTime(freq, t);
     g.gain.setValueAtTime(0.0001, t);
     g.gain.exponentialRampToValueAtTime(gain || 0.12, t + 0.015);
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    osc.connect(g).connect(audioCtx.destination); osc.start(t); osc.stop(t + dur + 0.05);
+    osc.connect(g).connect(ctx.destination); osc.start(t); osc.stop(t + dur + 0.05);
+  } catch (e) { /* no audio: fine */ }
+}
+/* Original synth identity: detuned guitar-ish power-chord stabs and a
+   filtered-noise crowd cheer. No audio files, nothing external. */
+function guitarStab(rootFreq, start, gain) {
+  const ctx = ensureAudio(); if (!ctx) return;
+  try {
+    const t = ctx.currentTime + (start || 0);
+    const filter = ctx.createBiquadFilter(); filter.type = "lowpass"; filter.frequency.value = 2400; filter.Q.value = 0.8;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(gain || 0.09, t + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.34);
+    filter.connect(g).connect(ctx.destination);
+    [1, 1.5, 2].forEach((mult, i) => {
+      const osc = ctx.createOscillator();
+      osc.type = "sawtooth"; osc.frequency.value = rootFreq * mult;
+      osc.detune.value = i === 1 ? 6 : -4;
+      osc.connect(filter); osc.start(t); osc.stop(t + 0.4);
+    });
+  } catch (e) { /* no audio: fine */ }
+}
+function crowdCheer(start, dur, gain) {
+  const ctx = ensureAudio(); if (!ctx) return;
+  try {
+    const t = ctx.currentTime + (start || 0);
+    const len = Math.floor(ctx.sampleRate * (dur || 0.9));
+    const buffer = ctx.createBuffer(1, len, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / len);
+    const src = ctx.createBufferSource(); src.buffer = buffer;
+    const filter = ctx.createBiquadFilter(); filter.type = "bandpass"; filter.frequency.value = 1100; filter.Q.value = 0.55;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(gain || 0.055, t + 0.14);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + (dur || 0.9));
+    src.connect(filter).connect(g).connect(ctx.destination); src.start(t);
   } catch (e) { /* no audio: fine */ }
 }
 const sfx = {
   click: () => tone(520, 0, 0.06, "triangle", 0.05),
-  correct: () => { tone(740, 0, 0.1, "triangle", 0.1); tone(1108, 0.07, 0.14, "triangle", 0.1); },
-  wrong: () => tone(164, 0, 0.2, "sawtooth", 0.05),
-  buy: () => { tone(880, 0, 0.1); tone(1318, 0.08, 0.16); },
-  fanfare: () => [523, 659, 784, 1046].forEach((f, i) => tone(f, i * 0.12, 0.28, "triangle", 0.14))
+  /* Correct pitch climbs a semitone ladder with the streak. */
+  correct: (streak) => {
+    const step = Math.min(12, Math.max(0, (streak || 1) - 1));
+    const base = 659 * Math.pow(2, step / 12);
+    tone(base, 0, 0.1, "triangle", 0.1); tone(base * 1.5, 0.06, 0.15, "triangle", 0.1);
+    if ((streak || 0) >= 5 && (streak || 0) % 5 === 0) { guitarStab(196, 0.02, 0.1); crowdCheer(0.05, 1.0, 0.06); }
+  },
+  wrong: () => { tone(164, 0, 0.2, "sawtooth", 0.045); tone(110, 0.02, 0.24, "triangle", 0.06); },
+  buy: () => { guitarStab(220, 0, 0.1); [880, 1108, 1318].forEach((f, i) => tone(f, 0.05 + i * 0.08, 0.18)); crowdCheer(0.1, 1.1, 0.06); },
+  fanfare: () => {
+    [523, 659, 784, 1046].forEach((f, i) => tone(f, i * 0.12, 0.3, "triangle", 0.13));
+    guitarStab(262, 0.36, 0.11); crowdCheer(0.3, 1.4, 0.07);
+  },
+  softFinish: () => { tone(523, 0, 0.16, "triangle", 0.09); tone(659, 0.12, 0.22, "triangle", 0.09); }
 };
 let userInteracted = false;
 window.addEventListener("pointerdown", () => { userInteracted = true; }, { once: true });
@@ -201,10 +402,16 @@ function heroStyle(theme) {
 const factKey = (a, b) => `${a}x${b}`;
 function factMastery(f) {
   if (!f || !f.seen) return null;
+  /* Accuracy dominates and the speed curve is gentle: perfect-but-slow
+     is mastered, not "weak" — slowness alone never shames a fact. */
   const acc = f.correct / f.seen;
   const avg = f.totalMs / Math.max(1, f.seen);
-  const speed = clamp(1 - (avg - 1200) / 5200, 0, 1);
-  return Math.round(100 * (0.72 * acc + 0.28 * speed));
+  const speed = clamp(1 - (avg - 2000) / 9000, 0, 1);
+  return Math.round(100 * (0.85 * acc + 0.15 * speed));
+}
+/* Mercy display: no percentage until a fact has 3+ attempts. */
+function factChipLabel(f) {
+  return f.seen >= 3 ? `${f.a}×${f.b} · ${f.mastery}%` : `${f.a}×${f.b} · level up`;
 }
 function factStats() {
   return Object.entries(state.facts).map(([key, f]) => {
@@ -213,10 +420,12 @@ function factStats() {
   }).filter((f) => f.seen > 0);
 }
 function weakFacts(limit) {
-  /* One wrong or slow answer is enough to flag a fact: a Soundcheck only
-     sees each fact once or twice, so requiring seen>=2 hid almost all. */
+  /* "Facts to level up": only facts actually missed, still below 80%
+     mastery. Correct-but-slow never appears, and the list genuinely
+     clears as accuracy improves. One miss is enough to flag (a
+     Soundcheck sees each fact once or twice). */
   return factStats()
-    .filter((f) => f.mastery < 80 && (f.wrong > 0 || (f.avgMs != null && f.avgMs > 4000)))
+    .filter((f) => f.wrong > 0 && f.mastery < 80)
     .sort((x, y) => (x.mastery - y.mastery) || (y.wrong - x.wrong))
     .slice(0, limit || 6);
 }
@@ -232,37 +441,59 @@ function recommendedMode() {
     title: "Your first Arena race", secondary: "soundcheck",
     text: "Sixty seconds against three rival performers, on Rookie level so it is winnable. Every correct answer moves you up the board." };
   if (!soundcheckDone() && state.totalAnswered < 60) return { mode: "soundcheck", cta: "Start Soundcheck",
-    title: "Run a Soundcheck", text: "Two questions from every table. It maps your strengths and finds the facts worth drilling." };
+    title: "Run a Soundcheck", text: "Two questions from every table. It maps your strengths and finds the facts worth levelling up." };
   const weak = weakFacts(3);
-  if (weak.length && weak[0].mastery < 65) return { mode: "practice", focusWeak: true, cta: "Drill weak facts", title: "Drill your weak facts", text: `${weak.map((f) => `${f.a}×${f.b}`).join(", ")} are costing you time. A focused Garage Practice set will tighten them up.` };
-  if (state.daily.answered < state.daily.goal) return { mode: "studio", cta: "Start Studio Session", title: "Hit today's goal", text: `${state.daily.goal - state.daily.answered} answers to go. One Studio Session should close most of the gap.` };
+  const lastMode = state.sessions[0] && state.sessions[0].mode;
+  const lastTwoPractice = state.sessions.slice(0, 2).every((x) => x.mode === "practice");
+  /* Rotate: levelling-up drill is suggested, never prescribed forever. */
+  if (weak.length && weak[0].mastery < 65 && lastMode !== "practice" && !lastTwoPractice) return { mode: "practice", focusWeak: true, cta: "Level-up drill", title: "Level up these facts", text: `${weak.map((f) => `${f.a}×${f.b}`).join(", ")} are costing you time. A focused Garage Practice set will tighten them up — then race again.` };
+  if (state.daily.answered < state.daily.goal) {
+    const rotation = [
+      { mode: "studio", cta: "Start Studio Session", title: "Hit today's goal", text: `${state.daily.goal - state.daily.answered} answers to go. One Studio Session should close most of the gap.` },
+      { mode: "arena", cta: "Race in Arena", title: "Race toward today's goal", text: `${state.daily.goal - state.daily.answered} answers to go — a 60-second race is the fun way to bank them.` },
+      { mode: "festival", cta: "Play Festival", title: "Festival toward today's goal", text: `${state.daily.goal - state.daily.answered} answers to go across three escalating rounds.` }
+    ];
+    return rotation[state.sessions.length % rotation.length];
+  }
   return { mode: "arena", cta: "Race in Arena", title: "Take on the Arena", text: "Daily goal done. Race the rivals and defend your placing." };
 }
 function unlockAchievements(session) {
   const newly = [];
   const has = (id) => state.achievements.includes(id);
   const grant = (id, ok) => { if (ok && !has(id)) { state.achievements.push(id); newly.push(ACHIEVEMENTS.find((a) => a.id === id)); } };
-  grant("first-session", !!session && session.answered > 0);
+  grant("first-session", !!session && session.answered >= 3);
   grant("correct-100", state.totalCorrect >= 100);
   grant("correct-500", state.totalCorrect >= 500);
   grant("streak-10", !!session && session.bestStreak >= 10);
-  grant("arena-win", !!session && session.mode === "arena" && session.place === 1 && session.genuineComplete);
-  grant("festival", !!session && session.mode === "festival" && session.genuineComplete);
+  grant("arena-win", !!session && session.mode === "arena" && session.place === 1 && session.genuineComplete && session.answered >= 8);
+  grant("festival", !!session && session.mode === "festival" && session.genuineComplete && session.answered >= 18 && session.correct >= 10);
   grant("sharp", !!session && session.achievementComplete && session.answered >= 20 && session.correct / session.answered >= 0.9);
-  grant("fast", !!session && session.achievementComplete && session.answered >= 15 && session.totalMs / session.answered < 2500);
+  grant("fast", !!session && session.achievementComplete && session.answered >= 15
+    && session.correct / session.answered >= 0.6 && session.totalMs / session.answered < 2500);
   grant("collector", (state.ownedPerformers.length + state.ownedThemes.length + state.ownedFrames.length) >= 8);
+  grant("correct-1000", state.totalCorrect >= 1000);
+  grant("streak-15", !!session && session.bestStreak >= 15);
+  grant("legend-win", !!session && session.mode === "arena" && session.difficulty === "legend" && session.place === 1 && session.genuineComplete && session.answered >= 8);
+  grant("soundcheck-star", !!session && session.mode === "soundcheck" && session.genuineComplete && session.answered >= 20 && session.correct / session.answered >= 0.9);
+  grant("full-roster", state.ownedPerformers.length >= PERFORMERS.length);
+  grant("streak-3days", effectiveStreak() >= 3);
   return newly.filter(Boolean);
 }
 
 /* ---------------- Next unlock + celebrations ---------------- */
 function nextUnlock() {
-  const all = [
-    ...PERFORMERS.map((i) => ({ ...i, kind: "performers" })),
+  /* Always point at the next performer first — never nag about a frame
+     while Dante is still locked. Themes/frames only once the roster
+     is complete. */
+  const performer = PERFORMERS.filter((i) => i.cost > 0 && !state.ownedPerformers.includes(i.id))
+    .sort((a, b) => a.cost - b.cost)[0];
+  if (performer) return { ...performer, kind: "performers" };
+  const rest = [
     ...STAGE_THEMES.map((i) => ({ ...i, kind: "themes" })),
     ...FRAMES.map((i) => ({ ...i, kind: "frames" }))
   ].filter((i) => i.cost > 0 && !studioOwned(i.kind).includes(i.id))
     .sort((a, b) => a.cost - b.cost);
-  return all[0] || null;
+  return rest[0] || null;
 }
 function nextUnlockHTML() {
   const next = nextUnlock();
@@ -278,8 +509,16 @@ function nextUnlockHTML() {
    through a modal/screen transition onto whatever is underneath
    (backdrop-close, cancel a buy, land on the wrong tab). */
 let tapGuardUntil = 0;
-function guardTaps(ms) { tapGuardUntil = Math.max(tapGuardUntil, Date.now() + (ms || 350)); }
-const tapsGuarded = () => Date.now() < tapGuardUntil;
+function guardTaps(ms) { tapGuardUntil = Math.max(tapGuardUntil, performance.now() + (ms || 550)); }
+const tapsGuarded = () => performance.now() < tapGuardUntil;
+/* Same-target debounce for toggles/chips so a slow double-tap cannot
+   flip a setting or table straight back off. */
+let lastToggleKey = "", lastToggleAt = 0;
+function toggleDebounced(key) {
+  const now = performance.now();
+  if (key === lastToggleKey && now - lastToggleAt < 450) return true;
+  lastToggleKey = key; lastToggleAt = now; return false;
+}
 let currentView = "home";
 const viewEl = $("#view");
 function toast(msg) {
@@ -372,7 +611,7 @@ function renderHome() {
       <div class="performer-copy">
         <p class="eyebrow">Performer · ${esc(perf.name)}</p>
         <h1 class="stage-name">${esc(state.stageName)}</h1>
-        <p class="rank-line"><span class="rank-dot"></span>${esc(r.current.name)}${state.daily.streakDays ? ` · ${state.daily.streakDays}-day streak` : ""}</p>
+        <p class="rank-line"><span class="rank-dot"></span>${esc(r.current.name)}${effectiveStreak() ? ` · ${effectiveStreak()}-day streak` : ""}</p>
         <p class="performer-trait">${esc(perf.trait)}</p>
         <div class="rank-progress">
           <div class="labels"><span>${state.totalCorrect} correct</span><span>${r.next ? `${r.next.min - state.totalCorrect} to ${esc(r.next.name)}` : "Top rank"}</span></div>
@@ -395,7 +634,7 @@ function renderHome() {
         <div class="mini-panel-head"><h3>Today</h3><span class="chip lime">${state.daily.answered}/${state.daily.goal}</span></div>
         <div class="daily-line"><span>Daily goal${state.daily.answered >= state.daily.goal ? " · complete ✓" : ""}</span><span>${dailyPct}%</span></div>
         <div class="progress-track"><div class="progress-fill" style="width:${dailyPct}%"></div></div>
-        <p class="today-meta">${state.daily.streakDays ? `<span class="chip lime">${state.daily.streakDays}-day streak</span>` : `<span class="chip">Play 5+ answers to start a streak</span>`}</p>
+        <p class="today-meta">${effectiveStreak() ? `<span class="chip lime">${effectiveStreak()}-day streak</span>` : `<span class="chip">Play 5+ answers to start a streak</span>`}</p>
         ${nextUnlockHTML()}
         <div class="metric-row" style="margin-top:14px">
           <div class="metric"><b>${accuracy()}%</b><span>Accuracy</span></div>
@@ -404,9 +643,9 @@ function renderHome() {
         </div>
       </section>
       <section class="panel mini-panel">
-        <div class="mini-panel-head"><h3>Weak facts</h3><button class="btn small ghost" type="button" data-action="drill-weak">Drill</button></div>
-        ${weak.length ? `<div class="weak-list">${weak.map((f) => `<span class="chip magenta">${f.a}×${f.b} · ${f.mastery}%</span>`).join("")}</div>`
-          : `<p class="empty">${soundcheckDone() ? "No weak facts right now — nice work. Keep racing and any fact you miss will show here." : "Run a Soundcheck and your weakest facts will show here."}</p>`}
+        <div class="mini-panel-head"><h3>Facts to level up</h3><button class="btn small ghost" type="button" data-action="drill-weak">Drill</button></div>
+        ${weak.length ? `<div class="weak-list">${weak.map((f) => `<span class="chip magenta">${factChipLabel(f)}</span>`).join("")}</div>`
+          : `<p class="empty">${soundcheckDone() ? "Nothing to level up right now — nice work. Keep racing and any fact you miss will show here." : "Run a Soundcheck and the facts worth levelling up will show here."}</p>`}
       </section>
       <section class="panel mini-panel">
         <div class="mini-panel-head"><h3>Recent results</h3><button class="btn small ghost" type="button" data-nav="stats">Stats</button></div>
@@ -449,9 +688,9 @@ function openSetup(modeId, preset) {
     <div class="setup-group"><h3>Tables</h3>
       <div class="table-picker">${[2,3,4,5,6,7,8,9,10,11,12].map((t) => `<button type="button" class="table-chip" data-setup-table="${t}" aria-pressed="${setup.tables.includes(t)}">${t}×</button>`).join("")}</div>
       <div class="choice-row" style="margin-top:12px">
-        <button type="button" class="choice" data-setup-focus aria-pressed="${setup.focusWeak}">Focus weakest facts</button>
+        <button type="button" class="choice" data-setup-focus aria-pressed="${setup.focusWeak}">Focus facts to level up</button>
       </div>
-      ${setup.focusWeak ? `<p class="lede" style="font-size:14px">${weak.length ? `Drilling: ${weak.map((f) => `${f.a}×${f.b}`).join(", ")}.` : "No weak facts mapped yet — run a Soundcheck and they will be targeted here."}</p>` : ""}</div>`
+      ${setup.focusWeak ? `<p class="lede" style="font-size:14px">${weak.length ? `Drilling: ${weak.map((f) => `${f.a}×${f.b}`).join(", ")}.` : "Nothing to level up yet — run a Soundcheck and missed facts will be targeted here."}</p>` : ""}</div>`
     : (modeId === "studio" || modeId === "arena") ? `
     <div class="setup-group"><h3>Table set</h3><div class="choice-row">
       <button type="button" class="choice" data-setup-set="core" aria-pressed="false">Core · 2 5 10</button>
@@ -604,7 +843,7 @@ function renderStats() {
   };
   viewEl.innerHTML = `
     <div class="page-head"><div><p class="eyebrow">Stats</p><h1>Performance</h1>
-    <p class="lede">${esc(state.stageName)} · ${esc(rankInfo().current.name)} · ${state.daily.streakDays}-day streak</p></div>
+    <p class="lede">${esc(state.stageName)} · ${esc(rankInfo().current.name)} · ${effectiveStreak()}-day streak</p></div>
     <button class="btn primary" type="button" data-action="recommended">Next session</button></div>
     <div class="stats-grid">
       <section class="panel stat-card"><b>${accuracy()}%</b><span>Accuracy</span></section>
@@ -626,14 +865,14 @@ function renderStats() {
             <span></span>${tables.map((b) => `<span class="heat-label">${b}</span>`).join("")}
             ${tables.map((a) => `<span class="heat-label">${a}×</span>${tables.map((b) => heatCell(a, b)).join("")}`).join("")}
           </div></div>
-          <div class="legend"><span><i style="background:#202833"></i>Not practised</span><span><i style="background:#7c2d4b"></i>Weak</span><span><i style="background:#a8cf35"></i>Building</span><span><i style="background:#c8f542"></i>Mastered</span></div>
+          <div class="legend"><span><i style="background:#202833"></i>Not practised</span><span><i style="background:#7c2d4b"></i>Level up</span><span><i style="background:#a8cf35"></i>Building</span><span><i style="background:#c8f542"></i>Mastered</span></div>
         </section>
       </div>
       <div class="side-stack">
         <section class="panel mini-panel">
-          <div class="mini-panel-head"><h3>Weakest facts</h3><button class="btn small ghost" type="button" data-action="drill-weak">Drill</button></div>
-          ${weak.length ? weak.map((f) => `<div class="recent-item"><div><strong>${f.a} × ${f.b} = ${f.a * f.b}</strong><small>${f.correct}/${f.seen} correct · avg ${fmtMs(f.avgMs)}</small></div><span class="chip magenta">${f.mastery}%</span></div>`).join("")
-            : `<p class="empty">No weak facts mapped yet. Run a Soundcheck first.</p>`}
+          <div class="mini-panel-head"><h3>Facts to level up</h3><button class="btn small ghost" type="button" data-action="drill-weak">Drill</button></div>
+          ${weak.length ? weak.map((f) => `<div class="recent-item"><div><strong>${f.a} × ${f.b} = ${f.a * f.b}</strong><small>${f.correct}/${f.seen} correct · avg ${fmtMs(f.avgMs)}</small></div><span class="chip magenta">${f.seen >= 3 ? f.mastery + "%" : "level up"}</span></div>`).join("")
+            : `<p class="empty">Nothing to level up yet. Run a Soundcheck first.</p>`}
         </section>
         <section class="panel mini-panel">
           <div class="mini-panel-head"><h3>Recent scores</h3></div>
@@ -747,6 +986,7 @@ function nextQuestion(session) {
   const dueIdx = session.pendingRequeue.findIndex((r) => session.answered >= r.dueAnswered);
   if (dueIdx >= 0) {
     const [due] = session.pendingRequeue.splice(dueIdx, 1);
+    session.reasksServed = (session.reasksServed || 0) + 1;
     return buildQuestion(session, due.a, due.b, "multiply");
   }
   if (session.queue && session.queue.length) {
@@ -773,7 +1013,7 @@ function nextQuestion(session) {
   }
   return buildQuestion(session, chosen.a, chosen.b, randomType());
 }
-function recordFact(q, correct, ms) {
+function recordFact(q, correct, ms, dailyCredit) {
   const f = state.facts[q.key] || { seen: 0, correct: 0, wrong: 0, totalMs: 0, bestMs: null, lastWrongAt: null };
   f.seen++; f.totalMs += ms;
   if (correct) { f.correct++; f.bestMs = f.bestMs == null ? ms : Math.min(f.bestMs, ms); }
@@ -782,7 +1022,9 @@ function recordFact(q, correct, ms) {
   state.totalAnswered++; state.totalMs += ms;
   if (correct) state.totalCorrect++;
   if (state.daily.date !== todayKey()) { state.daily.date = todayKey(); state.daily.answered = 0; }
-  state.daily.answered++;
+  /* Daily goal only counts answers at a human pace — tap/key spam at
+     a few ms per answer cannot farm it. */
+  if (dailyCredit !== false && ms >= 400) state.daily.answered++;
 }
 
 /* ---------------- Sessions ---------------- */
@@ -807,8 +1049,9 @@ function startSession(cfg) {
     dailyGoalAtStart: state.daily.goal,
     celebrations: [],
     queue: cfg.mode === "soundcheck" ? buildSoundcheckQueue() : [],
-    pendingRequeue: [], requeuedKeys: [], feedbackTimer: null, feedbackPending: false,
-    feedbackDelayLeft: 0, feedbackEndsAt: 0, pauseStartedAt: 0, autoPaused: false,
+    pendingRequeue: [], requeuedKeys: [], reasksServed: 0, feedbackTimer: null, feedbackPending: false,
+    feedbackDelayLeft: 0, feedbackEndsAt: 0, feedbackShownAt: 0, pauseStartedAt: 0, autoPaused: false,
+    reaction: "idle", reactionText: "", timeUpPending: false,
     duration: cfg.mode === "studio" || cfg.mode === "arena" ? 60 : cfg.mode === "festival" ? 30 : null,
     target: cfg.mode === "soundcheck" ? 22 : null, timer: null, deadline: null, remaining: null, paused: false,
     opponents: cfg.mode === "arena"
@@ -818,19 +1061,21 @@ function startSession(cfg) {
   };
   if (session.mode === "festival") session.tables = [...FESTIVAL_ROUNDS[0].tables];
   if (session.mode === "arena") {
-    /* Rival pace scales to the player's own speed, so Rookie is genuinely
-       winnable for a steady/slower 11-year-old and Legend still troubles
-       a 30+/min player. Floors/caps keep the levels distinct in absolute
-       terms; variance is capped so placings track performance, not luck. */
-    const expectedCorrect = state.totalAnswered >= 20 && avgMs()
-      ? clamp((60000 / avgMs()) * (state.totalCorrect / state.totalAnswered), 4, 34)
-      : 12;
+    /* Rival pace scales to the player's own speed, including the
+       430ms correct-feedback time the clock keeps running through.
+       First race assumes a slow-ish 8-correct pace so a genuinely
+       slow first impression is not auto-last at Rookie; Pro is a real
+       contest at steady pace, Legend aspirational but not a cliff. */
+    const acc = state.totalAnswered ? state.totalCorrect / state.totalAnswered : 0.8;
+    const expectedCorrect = state.totalAnswered >= 5 && avgMs()
+      ? clamp((60000 / (avgMs() + 430)) * acc, 4, 34)
+      : 8;
     const expectedProgress = expectedCorrect + Math.min(2, expectedCorrect * 0.08);
     const topTarget = {
-      rookie: clamp(0.8 * expectedProgress, 5.5, 13),
-      pro: clamp(1.02 * expectedProgress, 10, 24),
-      legend: clamp(1.22 * expectedProgress, 16, 38)
-    }[session.difficulty] || clamp(1.02 * expectedProgress, 10, 24);
+      rookie: clamp(0.78 * expectedProgress, 4.2, 12.5),
+      pro: clamp(0.98 * expectedProgress, 8, 22),
+      legend: clamp(1.18 * expectedProgress, 13, 34)
+    }[session.difficulty] || clamp(0.98 * expectedProgress, 8, 22);
     const spread = [0.78, 0.9, 1];
     session.opponents.forEach((o, i) => {
       o.pace = (topTarget / 60) * spread[i] * (0.98 + Math.random() * 0.04);
@@ -844,10 +1089,13 @@ function startSession(cfg) {
   askQuestion();
   startTimer();
 }
+/* All session timing is monotonic (performance.now): changing the
+   device clock cannot win a race, extend a session, or lock the pad. */
+const monoNow = () => performance.now();
 function startTimer() {
   stopTimer();
   if (!session || session.duration == null) return;
-  session.deadline = Date.now() + session.duration * 1000;
+  session.deadline = monoNow() + session.duration * 1000;
   session.timer = setInterval(tickTimer, 100);
 }
 function stopTimer() { if (session && session.timer) { clearInterval(session.timer); session.timer = null; } }
@@ -860,7 +1108,7 @@ function teardownSession() {
 function timeLeft() {
   if (!session || session.duration == null) return null;
   if (session.paused) return Math.max(0, session.remaining / 1000);
-  return Math.max(0, (session.deadline - Date.now()) / 1000);
+  return Math.max(0, (session.deadline - monoNow()) / 1000);
 }
 function tickTimer() {
   if (!session || session.paused || session.finished || session.duration == null) return;
@@ -871,6 +1119,10 @@ function tickTimer() {
   }
   updateHud();
   if (left <= 0) {
+    /* A final answer already submitted (feedback showing) counts, and
+       a digit landing within a 250ms grace window still counts. */
+    if (session.feedbackPending) { session.timeUpPending = true; return; }
+    if (monoNow() < session.deadline + 250) return;
     if (session.mode === "festival" && session.round < 2) nextFestivalRound();
     else finishSession(true);
   }
@@ -882,6 +1134,7 @@ function nextFestivalRound() {
   session.tables = [...FESTIVAL_ROUNDS[session.round].tables];
   session.input = ""; session.locked = true;
   viewEl.innerHTML = `<div class="game-shell"><section class="panel round-banner">
+    <div class="round-art" style="${heroStyle()}">${performerImg(currentPerformer(), "round-performer-img", true)}<div class="stage-shade" aria-hidden="true"></div></div>
     <p class="eyebrow">Festival</p><div class="big">${esc(FESTIVAL_ROUNDS[session.round].name.split("·")[0].trim())}</div>
     <p class="lede" style="margin-inline:auto">${esc(FESTIVAL_ROUNDS[session.round].name)} · tables ${session.tables.join(", ")} · 30 seconds</p>
     <p><strong>Score so far: ${session.score.toLocaleString()}</strong></p>
@@ -915,8 +1168,8 @@ function renderGame() {
   document.body.classList.add("playing");
   $("#tabbar").hidden = true;
   const sub = session.mode === "festival" ? FESTIVAL_ROUNDS[session.round].name
-    : session.mode === "soundcheck" ? "22-question diagnostic"
-    : session.mode === "practice" ? (session.focusWeak ? "Weak-fact drill" : `Tables ${session.tables.join(", ")}`)
+    : session.mode === "soundcheck" ? "22 questions + re-asks"
+    : session.mode === "practice" ? (session.focusWeak ? "Level-up drill" : `Tables ${session.tables.join(", ")}`)
     : session.mode === "arena" ? `${session.difficulty[0].toUpperCase() + session.difficulty.slice(1)} rivals · tables ${session.tables.join(", ")}`
     : `Tables ${session.tables.join(", ")}`;
   viewEl.innerHTML = `<div class="game-shell">
@@ -924,6 +1177,15 @@ function renderGame() {
       <div class="game-title"><small>${esc(sub)}</small><strong>${esc(session.title)}</strong></div>
       <button class="btn small ghost" type="button" data-action="quit-session">${session.mode === "practice" ? "End session" : "Quit"}</button>
     </div>
+    <section class="stage-strip" id="stageStrip" style="${heroStyle()};--accent:${currentPerformer().accent}" aria-label="${esc(currentPerformer().name)} on stage">
+      ${performerImg(currentPerformer(), "stage-performer-img", true)}
+      <div class="stage-shade" aria-hidden="true"></div>
+      <div class="stage-copy">
+        <strong id="stageName">${esc(currentPerformer().name)} on stage</strong>
+        <span id="stageReaction">The crowd is warming up…</span>
+      </div>
+      <div class="crowd-dots" id="crowdDots" aria-hidden="true">${"<i></i>".repeat(18)}</div>
+    </section>
     ${session.mode === "arena" ? `<section class="panel arena-board" id="arenaBoard" aria-label="Arena standings"></section>` : ""}
     <div class="progress-track time-track" aria-hidden="true"><div class="progress-fill cyan" id="timeBar" style="width:100%"></div></div>
     <div class="hud">
@@ -932,7 +1194,7 @@ function renderGame() {
       <div class="hud-cell"><span>Streak</span><b id="hudStreak">0</b></div>
       <div class="hud-cell"><span>Accuracy</span><b id="hudAcc">—</b></div>
     </div>
-    <div class="energy-row"><span>Energy</span><div class="progress-track"><div class="progress-fill magenta" id="energyBar" style="width:18%"></div></div><span id="energyPct">18%</span></div>
+    <div class="energy-row"><span title="Correct answers and streaks fire up the crowd">Crowd energy</span><div class="progress-track"><div class="progress-fill magenta" id="energyBar" style="width:18%"></div></div><span id="energyPct">18%</span></div>
     <section class="panel question-card" aria-label="Question">
       <p class="question-type" id="questionType">Multiply</p>
       <p class="question" id="questionText" aria-live="polite">—</p>
@@ -949,6 +1211,13 @@ function renderGame() {
   </div>`;
   renderArenaBoard(); updateHud();
 }
+function setReaction(kind, text) {
+  if (!session) return;
+  session.reaction = kind; session.reactionText = text || "";
+  const strip = $("#stageStrip"), label = $("#stageReaction");
+  if (strip) strip.dataset.reaction = kind;
+  if (label && text) label.textContent = text;
+}
 function askQuestion() {
   if (!session) return;
   session.question = nextQuestion(session);
@@ -958,6 +1227,7 @@ function askQuestion() {
   if (type) type.textContent = session.question.label;
   if (box) { box.textContent = ""; box.className = "answer-box"; }
   if (fb) { fb.textContent = ""; fb.className = "feedback"; }
+  if (session.streak < 3) setReaction("idle", session.answered ? "The crowd is with you." : "The crowd is warming up…");
   updateHud();
 }
 function updateHud() {
@@ -970,18 +1240,26 @@ function updateHud() {
     const left = timeLeft();
     set("#hudTime", Math.ceil(left));
     const bar = $("#timeBar"); if (bar) bar.style.width = `${clamp(100 * left / session.duration, 0, 100)}%`;
-  } else if (session.target) set("#hudTime", `${Math.min(session.answered + 1, session.target)}/${session.target}`);
+  } else if (session.target) {
+    const planned = session.target + session.pendingRequeue.length + (session.reasksServed || 0);
+    set("#hudTime", `${Math.min(session.answered + 1, planned)}/${planned}`);
+  }
   else set("#hudTime", session.answered);
   const energy = clamp(18 + session.streak * 9 + (session.answered ? (session.correct / session.answered - 0.5) * 36 : 0), 4, 100);
   const eBar = $("#energyBar"), ePct = $("#energyPct");
   if (eBar) eBar.style.width = `${energy}%`;
   if (ePct) ePct.textContent = `${Math.round(energy)}%`;
+  const strip = $("#stageStrip");
+  if (strip) strip.style.setProperty("--energy", String(Math.round(energy)));
 }
 function pressDigit(d) {
   if (!session || session.paused || !session.question) return;
   if (session.locked) {
-    /* Untimed modes: tap to move on once she has read the correction. */
-    if (session.feedbackPending && !session.duration) advanceAfterFeedback();
+    /* Untimed modes: tap to move on once she has read the correction.
+       Wrong answers dwell at least 900ms so tap-spam cannot skip the
+       teaching or farm the session. */
+    if (session.feedbackPending && !session.duration
+      && monoNow() - (session.feedbackShownAt || 0) >= (session.lastCorrect ? 0 : 900)) advanceAfterFeedback();
     return;
   }
   if (session.input.length >= 4) return;
@@ -993,7 +1271,8 @@ function pressDigit(d) {
 function padAction(action) {
   if (!session || session.paused) return;
   if (session.locked) {
-    if (session.feedbackPending && !session.duration) advanceAfterFeedback();
+    if (session.feedbackPending && !session.duration
+      && monoNow() - (session.feedbackShownAt || 0) >= (session.lastCorrect ? 0 : 900)) advanceAfterFeedback();
     return;
   }
   session.input = action === "clear" ? "" : session.input.slice(0, -1);
@@ -1013,8 +1292,11 @@ function checkAnswer() {
     const gained = 100 + Math.max(0, Math.round(60 - ms / 90)) + Math.min(60, session.streak * 6);
     session.score += gained;
     if (box) box.className = "answer-box correct";
-    if (fb) { fb.textContent = `Correct · +${gained}`; fb.className = "feedback correct"; }
-    sfx.correct(); buzz(18);
+    const milestone = session.streak >= 5 && session.streak % 5 === 0;
+    if (fb) { fb.textContent = milestone ? `×${session.streak} ON FIRE · +${gained}` : `Correct · +${gained}`; fb.className = "feedback correct"; }
+    setReaction(milestone ? "celebrate" : session.streak >= 3 ? "streak" : "correct",
+      milestone ? `×${session.streak} — the crowd is roaring!` : session.streak >= 3 ? `${session.streak} in a row — keep it rolling.` : "Nice — the crowd felt that one.");
+    sfx.correct(session.streak); buzz(milestone ? [30, 30, 70] : 18);
   } else {
     session.streak = 0; session.score = Math.max(0, session.score - 25);
     if (!session.wrongFacts.includes(q.key)) session.wrongFacts.push(q.key);
@@ -1030,14 +1312,17 @@ function checkAnswer() {
     const correction = q.type === "divide" ? `${product} ÷ ${q.a} = ${q.b} (because ${q.a} × ${q.b} = ${product})`
       : `${q.a} × ${q.b} = ${product}`;
     if (fb) { fb.textContent = `Not quite — ${correction}.`; fb.className = "feedback wrong"; }
+    setReaction("wrong", "Shake it off — it comes back soon.");
     sfx.wrong(); buzz([45, 35, 45]);
   }
+  session.lastCorrect = correct;
+  session.feedbackShownAt = monoNow();
   save(); updateHud(); renderArenaBoard();
   session.feedbackPending = true;
   const delay = correct ? 430 : 1600;
   if (!correct && session.duration && !session.paused) {
     /* Reading the correction must not cost race time. */
-    session.remaining = Math.max(0, session.deadline - Date.now());
+    session.remaining = Math.max(0, session.deadline - monoNow());
     stopTimer();
     session.feedbackPausedClock = true;
   }
@@ -1047,7 +1332,7 @@ function scheduleFeedbackAdvance(delay) {
   if (!session) return;
   if (session.feedbackTimer) clearTimeout(session.feedbackTimer);
   session.feedbackDelayLeft = delay;
-  session.feedbackEndsAt = Date.now() + delay;
+  session.feedbackEndsAt = monoNow() + delay;
   const mine = session;
   session.feedbackTimer = setTimeout(() => { if (session === mine) advanceAfterFeedback(); }, delay);
 }
@@ -1058,9 +1343,15 @@ function advanceAfterFeedback() {
   if (session.feedbackPausedClock) {
     session.feedbackPausedClock = false;
     if (session.duration && !session.paused) {
-      session.deadline = Date.now() + (session.remaining || 0);
+      session.deadline = monoNow() + (session.remaining || 0);
       session.timer = setInterval(tickTimer, 100);
     }
+  }
+  if (session.timeUpPending) {
+    session.timeUpPending = false;
+    if (session.mode === "festival" && session.round < 2) nextFestivalRound();
+    else finishSession(true);
+    return;
   }
   if (session.target && session.answered >= session.target && !session.queue.length && !session.pendingRequeue.length) finishSession(true);
   else askQuestion();
@@ -1070,11 +1361,11 @@ function pauseSession() {
   session.paused = true;
   session.pauseStartedAt = performance.now();
   if (session.awaitingRound) return;
-  if (session.duration && !session.feedbackPausedClock) session.remaining = Math.max(0, session.deadline - Date.now());
+  if (session.duration && !session.feedbackPausedClock) session.remaining = Math.max(0, session.deadline - monoNow());
   stopTimer();
   if (session.feedbackTimer) {
     clearTimeout(session.feedbackTimer); session.feedbackTimer = null;
-    session.feedbackDelayLeft = Math.max(60, session.feedbackEndsAt - Date.now());
+    session.feedbackDelayLeft = Math.max(60, session.feedbackEndsAt - monoNow());
   }
 }
 function resumeSession(freshQuestion) {
@@ -1084,7 +1375,7 @@ function resumeSession(freshQuestion) {
   session.autoPaused = false;
   if (session.awaitingRound) { session.pauseStartedAt = 0; return; }
   if (session.duration && !session.feedbackPausedClock) {
-    session.deadline = Date.now() + (session.remaining != null ? session.remaining : session.duration * 1000);
+    session.deadline = monoNow() + (session.remaining != null ? session.remaining : session.duration * 1000);
     stopTimer();
     session.timer = setInterval(tickTimer, 100);
   }
@@ -1124,14 +1415,26 @@ function finishSession(completed) {
   if (s.genuineComplete) completion = 1;
   else if (s.target) completion = clamp(s.answered / s.target, 0, 1);
   else if (s.mode === "festival") completion = clamp((s.round + (s.duration ? 1 - timeLeft() / s.duration : 0)) / 3, 0, 1);
+  else if (s.mode === "practice") completion = clamp(s.answered / 25, 0, 1);
+  else if (s.duration) completion = clamp(1 - timeLeft() / s.duration, 0, 1);
   else completion = clamp(s.answered / 15, 0, 1);
   s.completion = completion;
-  const modeBonus = { arena: s.genuineComplete ? (s.place === 1 ? 45 : s.place === 2 ? 28 : s.place === 3 ? 16 : 8) : 8,
-    festival: s.genuineComplete ? 40 : 10, studio: 12, soundcheck: 15, practice: 5 }[s.mode] || 0;
-  /* Bonuses scale with how much of the session was actually played, so
-     quitting after one answer pays almost nothing. */
-  const coins = s.answered
-    ? Math.max(1, Math.round(s.correct * 1.6 + (acc * 18 + modeBonus) * completion)) : 0;
+  /* Volume + accuracy scaling closes the idle-finish, wrong-spam and
+     quit-early farms: bonuses need a real session's worth of answers
+     at real accuracy, however the session ends. Placing bonus is
+     flattened and higher rival levels pay a level bonus, so stepping
+     up from Rookie is never coin-punished. */
+  const expectedVolume = { arena: 12, studio: 12, festival: 24, soundcheck: 22, practice: 25 }[s.mode] || 15;
+  const volume = clamp(s.answered / expectedVolume, 0, 1);
+  const accFactor = clamp((acc - 0.3) / 0.7, 0, 1);
+  const levelBonus = s.mode === "arena" ? ({ rookie: 0, pro: 8, legend: 16 }[s.difficulty] || 0) : 0;
+  const modeBonus = { arena: (s.genuineComplete ? (s.place === 1 ? 30 : s.place === 2 ? 22 : s.place === 3 ? 16 : 10) : 6) + levelBonus,
+    festival: 34, studio: 16, soundcheck: 14, practice: 6 }[s.mode] || 0;
+  const rewardFactor = s.genuineComplete ? (0.35 + 0.65 * volume) : completion * (0.5 + 0.5 * volume);
+  const perCorrect = s.mode === "practice" ? 1.2 : 2.2;
+  const correctCoins = s.correct * perCorrect * clamp(acc / 0.6, 0, 1) * rewardFactor;
+  const bonusCoins = (acc * 18 + modeBonus) * completion * volume * accFactor;
+  const coins = s.answered ? Math.round(correctCoins + bonusCoins) : 0;
   s.coinsEarned = coins;
   if (!s.answered) {
     /* Zero answers records nothing: no coins, streak, session or award. */
@@ -1143,7 +1446,8 @@ function finishSession(completed) {
   if (s.achievementComplete) state.best[s.mode] = Math.max(state.best[s.mode] || 0, s.score);
   /* Daily streak needs a real day's play, not a single tap. */
   const today = todayKey();
-  if (state.daily.lastPlayedDate !== today && state.daily.answered >= 5) {
+  if (state.daily.lastPlayedDate !== today && state.daily.answered >= 5
+    && !(state.daily.lastPlayedDate && state.daily.lastPlayedDate > today)) {
     const yesterday = new Date(); yesterday.setDate(yesterday.getDate() - 1);
     const yKey = `${yesterday.getFullYear()}-${String(yesterday.getMonth() + 1).padStart(2, "0")}-${String(yesterday.getDate()).padStart(2, "0")}`;
     state.daily.streakDays = state.daily.lastPlayedDate === yKey ? state.daily.streakDays + 1 : 1;
@@ -1164,9 +1468,12 @@ function finishSession(completed) {
     s.celebrations.push({ kind: "rank", title: `Rank up — ${rankNow}`, text: `${state.totalCorrect} correct answers. The crowd is getting louder.` });
   }
   if (s.dailyAnsweredAtStart < s.dailyGoalAtStart && state.daily.answered >= s.dailyGoalAtStart) {
-    s.celebrations.push({ kind: "goal", title: "Daily goal complete ✓", text: `${state.daily.answered}/${s.dailyGoalAtStart} answers today${state.daily.streakDays ? ` · ${state.daily.streakDays}-day streak` : ""}.` });
+    s.celebrations.push({ kind: "goal", title: "Daily goal complete ✓", text: `${state.daily.answered}/${s.dailyGoalAtStart} answers today${effectiveStreak() ? ` · ${effectiveStreak()}-day streak` : ""}.` });
   }
-  save(); sfx.fanfare(); buzz([50, 50, 110]);
+  save();
+  const celebrate = s.genuineComplete && (s.mode !== "arena" || (s.place || 4) <= 2) && acc >= 0.5;
+  if (celebrate) { sfx.fanfare(); buzz([50, 50, 110]); }
+  else { sfx.softFinish(); buzz(30); }
   renderResults(s);
 }
 function resultHeadline(s) {
@@ -1174,10 +1481,10 @@ function resultHeadline(s) {
     if (!s.genuineComplete) return "Arena ended early";
     return s.place === 1 ? "Arena winner" : `Placed ${s.place}${s.place === 2 ? "nd" : s.place === 3 ? "rd" : "th"}`;
   }
-  if (s.mode === "soundcheck") return "Soundcheck complete";
-  if (s.mode === "festival") return s.completed ? "Festival complete" : "Festival ended early";
-  if (s.mode === "practice") return "Practice complete";
-  return "Session complete";
+  if (s.mode === "soundcheck") return s.genuineComplete ? "Soundcheck complete" : "Soundcheck ended early";
+  if (s.mode === "festival") return s.genuineComplete ? "Festival complete" : "Festival ended early";
+  if (s.mode === "practice") return s.answered >= 10 ? "Practice complete" : "Practice ended";
+  return s.genuineComplete ? "Session complete" : "Session ended early";
 }
 function renderResults(s) {
   document.body.classList.add("playing");
@@ -1227,16 +1534,36 @@ function exportProgress() {
   setTimeout(() => URL.revokeObjectURL(url), 800);
   toast("Backup exported.");
 }
+let pendingImport = null;
 function importProgress(file) {
   if (!file) return;
+  if (file.size > 1024 * 1024) { toast("That backup is too large to be a Multiply Mayhem backup."); return; }
   file.text().then((text) => {
     const parsed = JSON.parse(text);
     const incoming = parsed && parsed.state ? parsed.state : parsed;
-    if (!incoming || typeof incoming !== "object" || (!incoming.avatar && !incoming.performerId && !incoming.version)) throw new Error("bad backup");
-    state = normaliseState(incoming, (incoming.version || 1) < 3);
-    state.profileCreated = true;
-    save(); syncSoundButton(); show("settings"); toast("Backup imported.");
+    if (!incoming || typeof incoming !== "object" || Array.isArray(incoming)
+      || (!incoming.avatar && !incoming.performerId && !incoming.version)) throw new Error("bad backup");
+    const normalised = normaliseState(incoming, (clampInt(incoming.version, 0, 99, 1) || 1) < 3);
+    normalised.profileCreated = true;
+    pendingImport = normalised;
+    openModal(`${modalHead("Settings", "Replace current progress?")}
+      <p class="lede" style="margin-top:0">This backup replaces everything on this device: profile, coins, performers, mastery and history.</p>
+      <p class="empty">Backup: <strong>${esc(normalised.stageName)}</strong> · ◉ ${normalised.coins} · ${normalised.totalCorrect} correct · ${normalised.sessions.length} sessions<br>
+      Current: <strong>${esc(state.stageName)}</strong> · ◉ ${state.coins} · ${state.totalCorrect} correct · ${state.sessions.length} sessions</p>
+      <div class="modal-actions"><button class="btn ghost" type="button" data-close>Keep current</button>
+      <button class="btn primary" type="button" data-action="confirm-import">Replace progress</button></div>`,
+      "Import backup confirmation");
   }).catch(() => toast("That backup file could not be read."));
+}
+function confirmImport() {
+  if (!pendingImport) { closeModal(); return; }
+  const incoming = pendingImport; pendingImport = null;
+  incoming.rev = Math.max(incoming.rev || 0, lastSavedRev);
+  state = incoming;
+  closeModal();
+  const ok = save(true);
+  syncSoundButton(); show("settings");
+  toast(ok ? "Backup imported." : "Import could not be saved — storage may be full. Nothing was replaced safely; export a backup and free space.");
 }
 
 /* ---------------- Events ---------------- */
@@ -1251,11 +1578,14 @@ $("#soundToggle").addEventListener("click", () => {
   if (state.settings.sound) sfx.click();
 });
 document.addEventListener("click", (e) => {
-  if (tapsGuarded()) { e.preventDefault(); e.stopPropagation(); return; }
+  /* The number pad is exempt: the guard must never eat her first digit
+     after pressing Start. Everything else waits out the guard. */
+  const isPad = e.target.closest && e.target.closest("[data-digit],[data-pad]");
+  if (!isPad && tapsGuarded()) { e.preventDefault(); e.stopPropagation(); return; }
   const close = e.target.closest("[data-close]");
-  if (close) { closeModal(); pendingBuy = null; if (session && session.paused && currentView === "game") resumeSession(true); return; }
+  if (close) { closeModal(); pendingBuy = null; pendingImport = null; if (session && session.paused && currentView === "game") resumeSession(true); return; }
   if (e.target.classList && e.target.classList.contains("modal-backdrop")) {
-    closeModal(); pendingBuy = null; if (session && session.paused && currentView === "game") resumeSession(true); return;
+    closeModal(); pendingBuy = null; pendingImport = null; if (session && session.paused && currentView === "game") resumeSession(true); return;
   }
   const nav = e.target.closest("[data-nav]");
   if (nav) { sfx.click(); teardownSession(); show(nav.dataset.nav); return; }
@@ -1266,11 +1596,12 @@ document.addEventListener("click", (e) => {
   const pad = e.target.closest("[data-pad]");
   if (pad) { padAction(pad.dataset.pad); return; }
   const studioTabBtn = e.target.closest("[data-studio-tab]");
-  if (studioTabBtn) { studioTab = studioTabBtn.dataset.studioTab; sfx.click(); renderStudio(); return; }
+  if (studioTabBtn) { if (toggleDebounced("tab:" + studioTabBtn.dataset.studioTab)) return; studioTab = studioTabBtn.dataset.studioTab; sfx.click(); renderStudio(); return; }
   const equipBtn = e.target.closest("[data-studio-id]");
   if (equipBtn) { equipStudio(equipBtn.dataset.studioKind, equipBtn.dataset.studioId); return; }
   const setupTable = e.target.closest("[data-setup-table]");
   if (setupTable && setup) {
+    if (toggleDebounced("table:" + setupTable.dataset.setupTable)) return;
     const t = Number(setupTable.dataset.setupTable);
     setup.tables = setup.tables.includes(t) ? setup.tables.filter((x) => x !== t) : [...setup.tables, t].sort((a, b) => a - b);
     setupTable.setAttribute("aria-pressed", String(setup.tables.includes(t))); sfx.click(); return;
@@ -1281,7 +1612,7 @@ document.addEventListener("click", (e) => {
     $$("[data-setup-set]").forEach((b) => b.setAttribute("aria-pressed", String(b === setupSet))); sfx.click(); return;
   }
   const setupFocus = e.target.closest("[data-setup-focus]");
-  if (setupFocus && setup) { setup.focusWeak = !setup.focusWeak; setupFocus.setAttribute("aria-pressed", String(setup.focusWeak)); sfx.click(); return; }
+  if (setupFocus && setup) { if (toggleDebounced("focus")) return; setup.focusWeak = !setup.focusWeak; setupFocus.setAttribute("aria-pressed", String(setup.focusWeak)); sfx.click(); return; }
   const setupDiff = e.target.closest("[data-setup-difficulty]");
   if (setupDiff && setup) {
     setup.difficulty = setupDiff.dataset.setupDifficulty;
@@ -1289,13 +1620,14 @@ document.addEventListener("click", (e) => {
   }
   const setting = e.target.closest("[data-setting]");
   if (setting) {
+    if (toggleDebounced("setting:" + setting.dataset.setting)) return;
     const key = setting.dataset.setting;
     state.settings[key] = !state.settings[key]; save(); syncSoundButton(); renderSettings();
     if (key === "sound" && state.settings.sound) sfx.click();
     return;
   }
   const goalBtn = e.target.closest("[data-goal]");
-  if (goalBtn) { state.daily.goal = Number(goalBtn.dataset.goal); save(); renderSettings(); return; }
+  if (goalBtn) { if (toggleDebounced("goal:" + goalBtn.dataset.goal)) return; state.daily.goal = Number(goalBtn.dataset.goal); save(); renderSettings(); return; }
   if (onboardDraft) {
     const nameInput = $("#onboardName");
     if (nameInput) onboardDraft.name = nameInput.value;
@@ -1321,6 +1653,7 @@ document.addEventListener("click", (e) => {
     else openSetup(rec.mode, { focusWeak: rec.focusWeak });
   }
   else if (action === "confirm-buy") confirmBuy();
+  else if (action === "confirm-import") confirmImport();
   else if (action === "resume-session") { closeModal(); resumeSession(true); }
   else if (action === "drill-weak") openSetup("practice", { focusWeak: true });
   else if (action === "start-session") {
@@ -1373,7 +1706,7 @@ document.addEventListener("click", (e) => {
   else if (action === "confirm-reset") {
     localStorage.removeItem(STORAGE_KEY); LEGACY_KEYS.forEach((k) => localStorage.removeItem(k));
     state = defaultState(); onboardDraft = null; teardownSession();
-    closeModal(); save(); syncSoundButton(); show("onboarding"); toast("Progress reset.");
+    closeModal(); lastSavedRev = 0; lastSavedSnapshot = null; save(true); syncSoundButton(); show("onboarding"); toast("Progress reset.");
   }
 });
 document.addEventListener("input", (e) => {
@@ -1389,9 +1722,10 @@ document.addEventListener("change", (e) => {
 });
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && $("#modalRoot").innerHTML) {
-    closeModal(); pendingBuy = null; if (session && session.paused && currentView === "game") resumeSession(true); return;
+    closeModal(); pendingBuy = null; pendingImport = null; if (session && session.paused && currentView === "game") resumeSession(true); return;
   }
   if (!session || currentView === "results" || $("#modalRoot").innerHTML) return;
+  if (e.repeat) return; /* holding a key down must not farm answers */
   if (/^[0-9]$/.test(e.key)) pressDigit(e.key);
   else if (e.key === "Backspace") { e.preventDefault(); padAction("del"); }
   else if (e.key === "Delete") padAction("clear");
